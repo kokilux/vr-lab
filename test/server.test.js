@@ -410,4 +410,11 @@ test('GitHub Pages compatibility, PWA manifest icon dimensions, Service Worker p
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, 'inline <script> block not found in index.html');
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: 'public/index.html' }));
+
+  // 4. Stage hierarchy & UX features: homeHud, av-note, onboard member deletion, and no portal warp-hole
+  assert.ok(html.includes('id="homeHud"'), 'stage must include #homeHud for AT HOME (absent) members');
+  assert.ok(html.includes('class="av-note"'), 'stage avatars must display one-line memo (av-note)');
+  assert.ok(html.includes('delMemberOnboard'), 'onboard modal must allow deleting default/existing members');
+  const holoSrc = fs.readFileSync(path.join(publicDir, 'holo.js'), 'utf8');
+  assert.equal(holoSrc.includes('fxPortal'), false, 'coming status must not use flashy fxPortal warp-hole');
 });
