@@ -1,5 +1,5 @@
 /* ラボいる? Service Worker — ルート/サブパス(GitHub Pages等)両対応 */
-const CACHE = 'labiru-v6';
+const CACHE = 'labiru-v7';
 const CORE = [
   './',
   './index.html',
@@ -25,7 +25,6 @@ const CORE = [
   './vendor/pixelfx/core/shapes.js',
   './vendor/pixelfx/core/sim.js',
   './vendor/pixelfx/fx/arcane/_lib.js',
-  './vendor/pixelfx/fx/arcane/portal.js',
   './vendor/pixelfx/fx/arcane/rune-circle.js',
   './vendor/pixelfx/fx/scifi/_lib.js',
   './vendor/pixelfx/fx/scifi/hologram.js',

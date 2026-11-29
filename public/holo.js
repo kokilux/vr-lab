@@ -7,7 +7,6 @@
 import { createFrame, clearFrame, createFx, composite } from "./vendor/pixelfx/core/index.js";
 import * as fxPad    from "./vendor/pixelfx/fx/scifi/teleporter-pad.js";
 import * as fxHolo   from "./vendor/pixelfx/fx/scifi/hologram.js";
-import * as fxPortal from "./vendor/pixelfx/fx/arcane/portal.js";
 import * as fxRune   from "./vendor/pixelfx/fx/arcane/rune-circle.js";
 
 /* ---------- パーソナルカラー(5段ランプ: 暗→明) ---------- */
@@ -28,11 +27,11 @@ const JARVIS_GOLD = ["#1c1206", "#3a2408", "#7a4c12", "#b2761a", "#e09a2a", "#ff
 const JARVIS_DIM  = ["#080d18", "#101a2e", "#1b2c4e", "#2c4a7a", "#3c618f", "#4a74ad", "#7fa8d9", "#b9d4f2"];
 
 const STYLES = {
-  here:  { fx: fxPad,    pal: JARVIS_CYAN, light: 1,   spin: 0.55, walk: 0, ghost: 0, fxdx: 0,   avdx: 0 },
-  coming:{ fx: fxPortal, pal: JARVIS_GOLD, light: 0.7, spin: 0.2,  walk: 1, ghost: 0, fxdx: -20, avdx: 12 },
-  maybe: { fx: fxRune,   pal: JARVIS_DIM,  light: 0.5, spin: 0.3,  walk: 0, ghost: 1, fxdx: 0,   avdx: 0 },
-  empty: { fx: fxHolo, pal: null, light: 1 },
-  pick:  { fx: null, pal: null, light: 1, spin: 1.1, walk: 0, ghost: 0 },
+  here:   { fx: fxPad,  pal: JARVIS_CYAN, light: 1,    spin: 0.55, walk: 0, ghost: 0, radar: 0, voxScale: 3, alpha: 1 },
+  coming: { fx: null,   pal: JARVIS_GOLD, light: 0,    spin: 0.22, walk: 1, ghost: 0, radar: 1, voxScale: 2, alpha: 0.78 },
+  maybe:  { fx: fxRune, pal: JARVIS_DIM,  light: 0.22, spin: 0.25, walk: 0, ghost: 1, radar: 0, voxScale: 2, alpha: 1 },
+  empty:  { fx: fxHolo, pal: null,        light: 0.85 },
+  pick:   { fx: null,   pal: null,        light: 1,    spin: 1.1,  walk: 0, ghost: 0, radar: 0, voxScale: 3, alpha: 1 },
 };
 
 /* ---------- ボクセルモデル(箱: [x0,x1, y0,y1, z0,z1, 色idx, part]) ----------
@@ -163,24 +162,40 @@ function drawVoxel(frame, t, style, seed, cx, cy, modelId, colorId, itemId) {
   const M = MODELS[modelId] || MODELS.droid;
   const ramp = (COLORS[colorId] || COLORS.cyan).map(hex2n);
   const boxes = M.body.concat((ITEMS[itemId] || ITEMS.none)(M.a));
-  const S = 3;
+  const S = style.voxScale || 3;
   const th = t * (style.spin * (M.spinK || 1)) + seed * 0.7;
   const cos = Math.cos(th), sin = Math.sin(th);
   const th6 = th + t * 2.4;                                   // スピンパーツは高速回転
   const cos6 = Math.cos(th6), sin6 = Math.sin(th6);
   const sway = Math.sin(t * 2.8 + seed) * 1.4;                // スウェイパーツの揺れ
   const bob = Math.sin(t * 1.7 + seed) * 1.5 * (M.bobAmp || 1) + (M.lift || 0);
-  const wph = t * 7;
+  const wph = t * 5.2;
   const W = frame.w, C = frame.color, L = frame.light;
   const VISOR = M.visor, CORE = M.core, vzF = M.vz ?? 2, czF = M.cz ?? 2;
 
-  let ga = 1;
+  let ga = style.alpha ?? 1;
   if (style.ghost) {
     if (reducedMotion.matches) {
-      ga = 0.55;
+      ga = 0.5;
     } else {
       const fl = Math.sin(t * 2.3 + seed) * Math.sin(t * 5.1);
-      ga = fl > 0.88 ? 0.12 : 0.55;
+      ga = fl > 0.88 ? 0.14 : 0.5;
+    }
+  }
+
+  /* 控えめな足元レーダーマーカー(後で行く用: ワープホール廃止・1px点線リングのみ) */
+  if (style.radar) {
+    const ringCol = hex2n("#ffc24d");
+    const steps = 14;
+    const rot = reducedMotion.matches ? 0 : t * 0.8;
+    for (let k = 0; k < steps; k++) {
+      const ang = (k / steps) * Math.PI * 2 + rot;
+      const rx = Math.round(cx + Math.cos(ang) * 14);
+      const ry = Math.round(cy + 1 + Math.sin(ang) * 3.5);
+      if (rx >= 0 && rx < W && ry >= 0 && ry < frame.h) {
+        const ra = k % 2 === 0 ? 150 : 80;
+        C[ry * W + rx] = (ra << 24 | ringCol) >>> 0;
+      }
     }
   }
 

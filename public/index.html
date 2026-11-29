@@ -129,12 +129,12 @@
   /* ====== ホロ・ラボ空間(バーチャルオフィス) ====== */
   .scenehud{animation:pop .45s ease both;overflow:hidden}
   @keyframes pop{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-  .stage{position:relative;height:392px;overflow:hidden;border-radius:15px 15px 0 0}
+  .stage{position:relative;height:412px;overflow:hidden;border-radius:15px 15px 0 0}
   .backdrop{position:absolute;inset:0;z-index:1}
-  .backdrop img{width:100%;height:54%;object-fit:cover;object-position:center 32%;display:block;
-    -webkit-mask-image:linear-gradient(to bottom,#000 42%,transparent 97%);
-            mask-image:linear-gradient(to bottom,#000 42%,transparent 97%);
-    animation:kenburns 18s ease-in-out infinite alternate;opacity:.85}
+  .backdrop img{width:100%;height:68%;object-fit:cover;object-position:center 46%;display:block;
+    -webkit-mask-image:linear-gradient(to bottom,#000 58%,transparent 99%);
+            mask-image:linear-gradient(to bottom,#000 58%,transparent 99%);
+    animation:kenburns 18s ease-in-out infinite alternate;opacity:.92}
   @keyframes kenburns{from{transform:scale(1)}to{transform:scale(1.06)}}
   .stage .sweep{position:absolute;inset:0;z-index:6;pointer-events:none;
     transform:translateX(-130%) skewX(-18deg);
@@ -176,17 +176,35 @@
   /* 2D疑似3Dレイヤー(自前射影) */
   #avlayer{position:absolute;inset:0;z-index:12}
   .svgfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  .svgfx polygon{fill:rgba(47,224,255,.03);stroke:rgba(47,224,255,.3);stroke-width:1;
+  .svgfx polygon{fill:rgba(47,224,255,.03);stroke:rgba(47,224,255,.28);stroke-width:1;
     stroke-dasharray:5 5;vector-effect:non-scaling-stroke}
-  .svgfx polygon.wz{stroke:rgba(255,200,55,.3);fill:rgba(255,200,55,.02)}
-  .svgfx line.gateln{stroke:var(--cyan);stroke-width:2.5;vector-effect:non-scaling-stroke;
-    filter:drop-shadow(0 0 5px var(--cyan));animation:pulse 2.6s infinite}
-  .svgfx path.walkpath{fill:none;stroke:rgba(47,224,255,.25);stroke-width:1.2;
+  .svgfx polygon.iz{stroke:rgba(255,194,77,.24);fill:rgba(255,194,77,.018)}
+  .svgfx polygon.wz{stroke:rgba(139,147,171,.26);fill:rgba(139,147,171,.015)}
+  .svgfx path.walkpath{fill:none;stroke:rgba(255,194,77,.24);stroke-width:1.1;
     stroke-dasharray:2 5;vector-effect:non-scaling-stroke}
-  .zlabel{position:absolute;font-family:var(--disp);font-size:9px;letter-spacing:2.5px;
-    color:rgba(47,224,255,.55);pointer-events:none;transform:translate(-2px,-2px);
+  .zlabel{position:absolute;font-family:var(--disp);font-size:8.5px;letter-spacing:2.2px;
+    color:rgba(59,255,164,.62);pointer-events:none;transform:translate(-2px,-2px);
     text-shadow:0 0 8px rgba(0,0,0,.9)}
-  .zlabel.wz{color:rgba(255,200,55,.55)}
+  .zlabel.iz{color:rgba(255,194,77,.55)}
+  .zlabel.wz{color:rgba(160,174,204,.55)}
+
+  /* ステージ窓際「家にいる(行かない)」HUDゾーン */
+  .home-hud{position:absolute;top:40px;right:10px;z-index:32;max-width:52%;
+    display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  .home-hd{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;
+    color:#cbd5ea;background:rgba(6,10,22,.78);border:1px solid rgba(139,147,171,.38);
+    border-radius:7px;padding:2px 8px;backdrop-filter:blur(6px)}
+  .home-hd .ic-s{font-size:12px;color:var(--amber)}
+  .home-hd em{font-style:normal;font-family:var(--disp);font-size:9.5px;color:var(--sub);margin-left:2px}
+  .home-list{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+  .home-pill{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(139,147,171,.35);
+    background:rgba(6,10,22,.76);color:var(--ink);border-radius:8px;padding:3px 8px;
+    font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(5px);
+    max-width:168px;font-family:var(--body)}
+  .home-pill.me{border-color:rgba(255,194,77,.55);box-shadow:0 0 8px rgba(255,194,77,.16)}
+  .home-pill .hp-nm{white-space:nowrap}
+  .home-pill .hp-note{font-size:9.5px;font-weight:500;color:#9fb0d0;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;max-width:78px}
 
   .desk{position:absolute;width:76px;height:44px;
     border:1.5px solid rgba(47,224,255,.55);border-radius:7px;
@@ -250,10 +268,18 @@
     animation:avin .5s cubic-bezier(.2,.9,.3,1.25) both}
   @keyframes avin{from{opacity:0;transform:translateY(14px) scale(.6)}
                   to{opacity:1;transform:translateY(0) scale(1)}}
-  .av .tag{font-size:11.5px;font-weight:700;letter-spacing:.5px;white-space:nowrap;
-    background:rgba(4,8,18,.78);border:1px solid var(--line);border-radius:7px;padding:2px 8px;
+  .av .tag{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;letter-spacing:.4px;white-space:nowrap;
+    background:rgba(4,8,18,.82);border:1px solid var(--line);border-radius:7px;padding:2px 8px;
     backdrop-filter:blur(3px)}
-  .av .tag .eta{font-family:var(--disp);font-size:9px;letter-spacing:1px;margin-left:4px}
+  .av .tag .eta{display:inline-flex;align-items:center;gap:2px;font-family:var(--disp);font-size:8.5px;
+    letter-spacing:.6px;margin-left:3px;color:var(--gold);opacity:.92}
+  .av .tag .eta .ic-s{font-size:10px}
+  .av-note{max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font-size:10px;font-weight:600;color:#dff6ff;background:rgba(8,18,38,.86);
+    border:1px solid rgba(47,224,255,.36);border-radius:8px;padding:1.5px 7px;
+    box-shadow:0 2px 10px rgba(0,0,0,.55);margin-bottom:1px}
+  .av.coming .av-note{border-color:rgba(255,194,77,.32);color:#ffefc9}
+  .av.maybe .av-note{border-color:rgba(160,174,204,.3);color:#cbd5ea}
   .av .holo{position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center}
   .holo::before{content:'';position:absolute;inset:0;border-radius:50%;
     background:conic-gradient(from 0deg,transparent 0%,currentColor 12%,transparent 30%,
@@ -266,16 +292,19 @@
     filter:blur(2px);animation:pulse 2.4s infinite}
   .face{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;
     font-size:19px;background:rgba(4,8,18,.72);position:relative;z-index:1}
-  .av.here .holo{color:var(--green)} .av.here .tag{border-color:rgba(59,255,164,.4)}
-  .av.coming .holo{color:var(--cyan)} .av.coming .tag{border-color:rgba(47,224,255,.4);color:var(--cyan)}
-  .av.maybe .holo{color:var(--amber)} .av.maybe .tag{border-color:rgba(255,200,55,.4)}
+  .av.here .holoav{width:94px}
+  .av.coming .holoav{width:56px;opacity:.86}
+  .av.maybe .holoav{width:58px}
+  .av.here .holo{color:var(--green)} .av.here .tag{border-color:rgba(59,255,164,.5);box-shadow:0 0 12px rgba(59,255,164,.16)}
+  .av.coming .holo{color:var(--cyan)} .av.coming .tag{border-color:rgba(255,194,77,.36);color:#dbe8ff;font-size:10.5px;padding:1.5px 7px}
+  .av.maybe .holo{color:var(--amber)} .av.maybe .tag{border-color:rgba(160,174,204,.35);font-size:10.5px;padding:1.5px 7px}
   .av.here{animation:avin .5s cubic-bezier(.2,.9,.3,1.25) both, bob 4.5s ease-in-out 1s infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
-  .av.coming{animation:avin .5s cubic-bezier(.2,.9,.3,1.25) both, walk 1.1s ease-in-out 1s infinite}
-  @keyframes walk{0%,100%{transform:translateY(0) rotate(-1.5deg)}
-                  50%{transform:translateY(-7px) rotate(1.5deg)}}
-  .av.maybe{opacity:.68;animation:avin .5s both, holoflk 3.4s steps(3) 1.2s infinite}
-  @keyframes holoflk{0%,88%,100%{opacity:.68}90%,94%{opacity:.3}}
+  .av.coming{opacity:.88;animation:avin .5s cubic-bezier(.2,.9,.3,1.25) both, walk 1.6s ease-in-out 1s infinite}
+  @keyframes walk{0%,100%{transform:translateY(0)}
+                  50%{transform:translateY(-3px)}}
+  .av.maybe{opacity:.58;animation:avin .5s both, holoflk 3.8s steps(3) 1.2s infinite}
+  @keyframes holoflk{0%,88%,100%{opacity:.58}90%,94%{opacity:.28}}
   .av.here.steady{animation:bob 4.5s ease-in-out infinite}
   .av.coming.steady{animation:walk 1.1s ease-in-out infinite}
   .av.maybe.steady{animation:holoflk 3.4s steps(3) infinite}
@@ -454,11 +483,18 @@
     color:var(--cyan);letter-spacing:3px;margin-bottom:8px}
   .modal .lead{color:var(--sub);font-size:13px;margin:0 0 16px;text-align:center}
   .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .mpick{border:1px solid var(--line);background:rgba(4,8,18,.6);border-radius:11px;padding:12px;
-    font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:9px;
-    color:var(--ink);transition:transform .08s;letter-spacing:.5px;
+  .mpick-item{position:relative;display:flex;align-items:stretch;
     animation:chipin .4s cubic-bezier(.2,.9,.3,1.3) both}
-  .mpick:active{transform:scale(.95);border-color:var(--cyan);box-shadow:0 0 12px rgba(47,224,255,.2)}
+  .mpick{flex:1;min-width:0;border:1px solid var(--line);background:rgba(4,8,18,.6);border-radius:11px;
+    padding:12px 34px 12px 12px;font-size:15px;font-weight:700;cursor:pointer;display:flex;
+    align-items:center;gap:8px;color:var(--ink);transition:transform .08s;letter-spacing:.4px}
+  .mpick .mp-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mpick:active{transform:scale(.96);border-color:var(--cyan);box-shadow:0 0 12px rgba(47,224,255,.2)}
+  .mpick-del{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:24px;height:24px;border-radius:7px;border:1px solid rgba(240,92,255,.28);
+    background:rgba(18,8,28,.72);color:rgba(240,92,255,.85);font-size:14px;line-height:1;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .mpick-del:hover,.mpick-del:active{border-color:var(--magenta);background:rgba(240,92,255,.2);color:#fff}
   .addrow{display:flex;gap:8px;margin-top:15px}
   .addrow input{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;
     outline:none;background:rgba(4,8,18,.6);color:var(--ink);font-family:var(--body)}
@@ -646,6 +682,7 @@
           <div class="sum-big" id="sumBig"></div>
           <div class="sum-sub" id="sumSub"></div>
         </div>
+        <div class="home-hud" id="homeHud" style="display:none"></div>
       </div>
       <div class="chipsbar" id="chipsBar"></div>
     </div>
@@ -669,12 +706,12 @@
 const $ = (s) => document.querySelector(s);
 const svg = (id) => `<svg class="ic-s"><use href="#${id}"/></svg>`;
 const STATUS_META = {
-  here:   { label:'いまいる', en:'ON-SITE',   ic:'i-lab',   c:'c-here'  },
-  coming: { label:'来る予定', en:'INBOUND',   ic:'i-clock', c:'c-coming'},
-  maybe:  { label:'行くかも', en:'MAYBE',     ic:'i-maybe', c:'c-maybe' },
-  absent: { label:'行かない', en:'REMOTE',    ic:'i-home',  c:'c-off'   },
-  left:   { label:'帰った',   en:'LOGGED OUT',ic:'i-leave', c:'c-left'  },
-  undecided:{label:'未定',    en:'UNKNOWN',   ic:'i-ghost', c:'c-off'   }
+  here:   { label:'いまいる',   en:'ON-SITE',   ic:'i-lab',   c:'c-here'  },
+  coming: { label:'来る予定',   en:'INBOUND',   ic:'i-clock', c:'c-coming'},
+  maybe:  { label:'行くかも',   en:'MAYBE',     ic:'i-maybe', c:'c-maybe' },
+  absent: { label:'家にいる',   en:'AT HOME',   ic:'i-home',  c:'c-off'   },
+  left:   { label:'帰った',     en:'LOGGED OUT',ic:'i-leave', c:'c-left'  },
+  undecided:{label:'未定',      en:'UNKNOWN',   ic:'i-ghost', c:'c-off'   }
 };
 
 function clientTodayJST() {
@@ -924,6 +961,7 @@ function seedStaticDb() {
         [m1]: { status: 'here', eta: null, note: 'ゼミ資料づくり', updatedAt: nowIso },
         [m2]: { status: 'coming', eta: '15:00', note: '昼過ぎに行きます', updatedAt: nowIso },
         [m3]: { status: 'maybe', eta: null, note: '夕方から行くかも', updatedAt: nowIso },
+        [m4]: { status: 'absent', eta: null, note: '家で論文読み', updatedAt: nowIso },
       }
     }
   };
@@ -1186,12 +1224,14 @@ function counts() {
 }
 
 /* ================= 空間ビュー(自前射影) =================
-   u: 0-100 フロア横位置 / v: 0-1 奥行き(0=奥, 1=手前) */
+   u: 0-100 フロア横位置 / v: 0-1 奥行き(0=奥, 1=最手前)
+   いまいる(here)を画面の一番手前(v=.56〜.88)に大きく配置し、
+   後で行く(coming)・行くかも(maybe)はフロア奥(v=.16〜.34)に控えめ配置 */
 function P(u, v) {
   return {
-    x: 50 + (u - 50) * (0.66 + 0.40 * v),  // 手前ほど横に広がる台形射影
-    y: 36 + v * 51,                          // ステージ縦位置(%)
-    s: 0.68 + 0.52 * v                       // 手前ほど大きい
+    x: 50 + (u - 50) * (0.64 + 0.38 * v),  // 手前ほど横に広がる台形射影
+    y: 39 + v * 50,                          // ステージ縦位置(%)
+    s: 0.68 + 0.42 * v                       // 手前(here)が最大スケール
   };
 }
 const quad = (u1,v1,u2,v2) => {
@@ -1199,11 +1239,11 @@ const quad = (u1,v1,u2,v2) => {
   return `${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y} ${d.x},${d.y}`;
 };
 const DESKS = [
-  {u:15,v:.10},{u:38,v:.10},{u:62,v:.10},{u:85,v:.10},
-  {u:15,v:.38},{u:38,v:.38},{u:62,v:.38},{u:85,v:.38}
+  {u:37,v:.86},{u:63,v:.86},{u:14,v:.82},{u:86,v:.82},
+  {u:38,v:.58},{u:62,v:.58},{u:16,v:.56},{u:84,v:.56}
 ];
-const GATE_SLOTS = [{u:16,v:.80},{u:30,v:.92},{u:38,v:.74},{u:23,v:.68}];
-const WAIT_SLOTS = [{u:72,v:.80},{u:85,v:.92},{u:64,v:.90},{u:78,v:.68}];
+const GATE_SLOTS = [{u:20,v:.26},{u:36,v:.28},{u:13,v:.34},{u:30,v:.18}];
+const WAIT_SLOTS = [{u:70,v:.26},{u:84,v:.30},{u:62,v:.34},{u:78,v:.18}];
 
 // 席・待機スロット超過時はゾーン内で少しずつオフセット配置して完全な重なりを防ぐ
 function slotPos(slots, index, bounds) {
@@ -1365,13 +1405,17 @@ async function saveAvatar() {
 }
 function avatarHtml(m, cls, tagExtra, pt, delay, orderIdx, isSteady) {
   const av = normAv(m.avatar);
-  const zIdx = Math.round(20 + pt.y * 2) + (orderIdx % 8);
+  const zTier = cls === 'here' ? 300 : cls === 'coming' ? 140 : 100;
+  const zIdx = zTier + Math.round(pt.y * 2) + (orderIdx % 8);
   const animStyle = isSteady ? '' : ` style="animation-delay:${delay}ms"`;
+  const note = (state.statuses[m.id]?.note || '').trim();
+  const noteHtml = note ? `<span class="av-note" title="${esc(note)}">💬 ${esc(note)}</span>` : '';
   return `
     <div class="sp2" style="left:${pt.x}%;top:${pt.y}%;
          transform:translate(-50%,-100%) scale(${pt.s});z-index:${zIdx}"
          onclick="showInfo('${esc(m.id)}')">
       <div class="av ${cls}${isSteady?' steady':''}${m.id===meId?' me':''}"${animStyle}>
+        ${noteHtml}
         <span class="tag">${esc(m.emoji)} ${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}${tagExtra||''}</span>
         <canvas class="holoav" data-holo="${cls}" data-model="${esc(av.model)}"
                 data-color="${esc(av.color)}" data-item="${esc(av.item)}"
@@ -1393,61 +1437,82 @@ function renderScene() {
   if (glitch) bigEl.classList.add('gl');
   $('#sumSub').textContent = sub;
 
-  const heres  = state.members.filter(m=>st(m.id)==='here');
-  const comings= state.members.filter(m=>st(m.id)==='coming')
+  const heres   = state.members.filter(m=>st(m.id)==='here');
+  const comings = state.members.filter(m=>st(m.id)==='coming')
     .sort((a,b)=>(state.statuses[a.id].eta||'99:99').localeCompare(state.statuses[b.id].eta||'99:99'));
-  const maybes = state.members.filter(m=>st(m.id)==='maybe');
+  const maybes  = state.members.filter(m=>st(m.id)==='maybe');
+  const absents = state.members.filter(m=>st(m.id)==='absent');
+
+  // 窓際「家にいる(行かない)」ゾーンの描画
+  const homeHud = $('#homeHud');
+  if (homeHud) {
+    if (!absents.length) {
+      homeHud.style.display = 'none';
+      homeHud.innerHTML = '';
+    } else {
+      homeHud.style.display = '';
+      const pills = absents.map(m => {
+        const note = (state.statuses[m.id]?.note || '').trim();
+        return `<button class="home-pill${m.id===meId?' me':''}" type="button" onclick="showInfo('${esc(m.id)}')">
+          <span class="hp-nm">${esc(m.emoji)} ${esc(m.name)}</span>
+          ${note ? `<small class="hp-note">・${esc(note)}</small>` : ''}
+        </button>`;
+      }).join('');
+      homeHud.innerHTML = `
+        <div class="home-hd">${svg('i-home')}<span>家にいる</span><em>${absents.length}</em></div>
+        <div class="home-list">${pills}</div>`;
+    }
+  }
 
   const currentStageSet = new Set();
 
-  // ゾーン・ゲート・動線(SVGオーバーレイ、自前射影)
-  const gateA = P(10,.62), gateB = P(30,.62), labC = P(50,.30);
+  // ゾーン・アプローチ動線(手前=ON-SITE LAB ZONE / 奥左=INBOUND / 奥右=MAYBE)
+  const inbFrom = P(26,.36), labTo = P(45,.56);
   let html = `
     <svg class="svgfx" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <polygon points="${quad(4,.02,96,.50)}"/>
-      <polygon points="${quad(4,.62,44,.98)}"/>
-      <polygon class="wz" points="${quad(56,.62,96,.98)}"/>
-      <path class="walkpath" d="M ${(gateA.x+gateB.x)/2} ${gateA.y} Q 42 ${(gateA.y+labC.y)/2} ${labC.x} ${labC.y}"/>
-      <line class="gateln" x1="${gateA.x}" y1="${gateA.y}" x2="${gateB.x}" y2="${gateB.y}"/>
+      <polygon class="iz" points="${quad(6,.08,45,.40)}"/>
+      <polygon class="wz" points="${quad(55,.08,94,.40)}"/>
+      <polygon points="${quad(5,.48,95,.96)}"/>
+      <path class="walkpath" d="M ${inbFrom.x} ${inbFrom.y} Q 36 ${(inbFrom.y+labTo.y)/2} ${labTo.x} ${labTo.y}"/>
     </svg>`;
-  const lz = P(5,.03), ez = P(5,.64), mz = P(78,.64);
+  const lz = P(7,.50), ez = P(7,.10), mz = P(78,.10);
   html += `
-    <div class="zlabel" style="left:${lz.x}%;top:${lz.y}%">LAB ZONE</div>
-    <div class="zlabel" style="left:${ez.x}%;top:${ez.y}%">ENTRANCE</div>
+    <div class="zlabel" style="left:${lz.x}%;top:${lz.y}%">ON-SITE // LAB ZONE</div>
+    <div class="zlabel iz" style="left:${ez.x}%;top:${ez.y}%">INBOUND</div>
     <div class="zlabel wz" style="left:${mz.x}%;top:${mz.y}%">MAYBE</div>`;
-  const ht = P(50,.30);
-  html += `<div class="htable" style="left:${ht.x}%;top:${ht.y}%;
-    transform:translate(-50%,-50%) scale(${ht.s})">
+  const ht = P(50,.42);
+  html += `<div class="htable" style="left:${ht.x}%;top:${ht.y}%;z-index:22;
+    transform:translate(-50%,-50%) scale(${ht.s * 0.85})">
     <span class="ring1"></span><span class="ring2"></span><span class="core"></span></div>`;
 
-  // デスク
+  // デスク(最前面ラボゾーン)
   DESKS.forEach((d,i)=>{
-    const p = P(d.u, d.v + .06);
-    html += `<div class="desk${i < heres.length ? ' occ':''}" style="left:${p.x}%;top:${p.y}%;
+    const p = P(d.u, d.v + .04);
+    html += `<div class="desk${i < heres.length ? ' occ':''}" style="left:${p.x}%;top:${p.y}%;z-index:25;
       transform:translate(-50%,-50%) perspective(260px) rotateX(55deg) scale(${p.s})"></div>`;
   });
-  // ON-SITE: デスク席へ
-  heres.forEach((m,i)=>{
-    const key = `${m.id}:here`;
-    currentStageSet.add(key);
-    const d = slotPos(DESKS, i, { uMin: 8, uMax: 92, vMin: 0.06, vMax: 0.48 });
-    html += avatarHtml(m, 'here', '', P(d.u, d.v), i*90, i, seenStageAvatars.has(key));
-  });
-  // INBOUND: 入口ゲート付近
+  // INBOUND: 奥左エリアに控えめな移動中アイコン付きで表示
   comings.forEach((m,i)=>{
     const key = `${m.id}:coming`;
     currentStageSet.add(key);
-    const p = slotPos(GATE_SLOTS, i, { uMin: 8, uMax: 42, vMin: 0.65, vMax: 0.96 });
+    const p = slotPos(GATE_SLOTS, i, { uMin: 8, uMax: 44, vMin: 0.12, vMax: 0.38 });
     const e = state.statuses[m.id];
-    const tag = `<span class="eta">${e.eta ? 'ETA '+esc(e.eta) : 'ETA --:--'}</span>`;
+    const tag = `<span class="eta">${svg('i-clock')}${e.eta ? esc(e.eta) : '後で'}</span>`;
     html += avatarHtml(m, 'coming', tag, P(p.u, p.v), i*90+60, i, seenStageAvatars.has(key));
   });
-  // MAYBE: 待機エリアにゴースト表示
+  // MAYBE: 奥右エリアにゴースト表示
   maybes.forEach((m,i)=>{
     const key = `${m.id}:maybe`;
     currentStageSet.add(key);
-    const p = slotPos(WAIT_SLOTS, i, { uMin: 58, uMax: 92, vMin: 0.65, vMax: 0.96 });
+    const p = slotPos(WAIT_SLOTS, i, { uMin: 56, uMax: 92, vMin: 0.12, vMax: 0.38 });
     html += avatarHtml(m, 'maybe', '', P(p.u, p.v), i*90+120, i, seenStageAvatars.has(key));
+  });
+  // ON-SITE(いまいる): 画面最前面・最大サイズで描画
+  heres.forEach((m,i)=>{
+    const key = `${m.id}:here`;
+    currentStageSet.add(key);
+    const d = slotPos(DESKS, i, { uMin: 8, uMax: 92, vMin: 0.50, vMax: 0.94 });
+    html += avatarHtml(m, 'here', '', P(d.u, d.v), i*90, i, seenStageAvatars.has(key));
   });
   seenStageAvatars.clear();
   for (const k of currentStageSet) seenStageAvatars.add(k);
@@ -1471,17 +1536,21 @@ function renderScene() {
 }
 
 function renderPods() {
-  const offs = state.members.filter(m=>['absent','left','undecided'].includes(st(m.id)));
+  // 「家にいる(absent)」はステージ上の窓際HUDに表示されるため、下部ポッドは帰宅済・未定のみ表示
+  const offs = state.members.filter(m=>['left','undecided'].includes(st(m.id)));
   const area = $('#podsArea');
   if (!offs.length) { area.innerHTML=''; return; }
   const pods = offs.map((m,i)=>{
     const s = st(m.id);
+    const note = (state.statuses[m.id]?.note || '').trim();
     return `<div class="pod p-${s}" style="animation-delay:${i*50}ms" onclick="showInfo('${esc(m.id)}')">
       <div class="pf">${esc(m.emoji)}</div><div class="pn">${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}</div>
-      <div class="pt">${STATUS_META[s].en}</div></div>`;
+      <div class="pt">${STATUS_META[s].en}</div>
+      ${note ? `<div class="pt" style="letter-spacing:0;color:var(--sub);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(note)}</div>` : ''}
+    </div>`;
   }).join('');
   area.innerHTML = `
-    <div class="podhead"><span class="en">◢ REMOTE LINK</span><span class="ln"></span></div>
+    <div class="podhead"><span class="en">◢ STANDBY / LOGGED OUT</span><span class="ln"></span></div>
     <div class="podrow">${pods}</div>`;
 }
 
@@ -1544,7 +1613,7 @@ function renderDock() {
     dock.innerHTML = `
       <div id="dockControls"></div>
       <div class="noterow">
-        <input id="noteInput" maxlength="60" placeholder="一言メモ(例: 21時までいる)">
+        <input id="noteInput" maxlength="60" placeholder="一言メモ(頭上に表示・例: ゼミ資料づくり / 21時まで)">
         <button id="noteSaveBtn" type="button" onclick="saveNote()">SAVE</button>
       </div>`;
     const noteEl = $('#noteInput');
@@ -1660,28 +1729,57 @@ function openEta() {
 }
 
 /* ---------- オンボーディング & メンバー管理 ---------- */
-function openOnboard() {
-  if (document.querySelector('.modalbg')) return;
-  const picks = state.members.map((m,i) =>
-    `<button class="mpick" style="animation-delay:${i*50}ms" onclick="chooseMe('${esc(m.id)}')">${esc(m.emoji)} ${esc(m.name)}</button>`).join('');
+function openOnboard(preserve = false) {
+  if (!preserve && document.querySelector('.modalbg')) return;
+  const prevName = preserve ? ($('#nbName')?.value || '') : '';
+  const prevEmoji = preserve ? ($('#nbEmoji')?.value || '') : '';
+  const animCls = preserve ? ' noanim' : '';
+  const picks = state.members.length
+    ? state.members.map((m,i) => `
+        <div class="mpick-item" style="${preserve ? 'animation:none' : `animation-delay:${i*45}ms`}">
+          <button class="mpick" type="button" onclick="chooseMe('${esc(m.id)}')">
+            <span>${esc(m.emoji)}</span><span class="mp-nm">${esc(m.name)}</span>
+          </button>
+          <button class="mpick-del" type="button" title="${esc(m.name)}を削除" aria-label="${esc(m.name)}を削除"
+                  onclick="delMemberOnboard(event,'${esc(m.id)}')">×</button>
+        </div>`).join('')
+    : `<div class="empty" style="grid-column:1/-1;text-align:center;padding:10px 0">メンバーがいません。下の欄から追加してください</div>`;
   $('#overlay').innerHTML = `
-    <div class="modalbg" onclick="if(event.target===this){${meId?'closeOverlay()':'enterBrowseOnly()'}}">
-      <div class="modal">
+    <div class="modalbg${animCls}" onclick="if(event.target===this){${meId?'closeOverlay()':'enterBrowseOnly()'}}">
+      <div class="modal${animCls}">
         <img class="mascot" src="./assets/logo-192.png" alt="">
         <h2>あなたは誰?</h2>
         <span class="en-tag">◢ IDENTIFY YOURSELF</span>
-        <p class="lead">名前を選ぶとこの端末に記憶されます。ログイン不要。</p>
+        <p class="lead">名前を選ぶとこの端末に記憶されます(不要な初期メンバーは × で削除可)。</p>
         <div class="mgrid">${picks}</div>
         <div class="addrow">
-          <input class="nm-in" id="nbName" maxlength="20" placeholder="名前を追加">
-          <input class="em-in" id="nbEmoji" maxlength="16" placeholder="😀">
-          <button onclick="addAndChoose()">ADD</button>
+          <input class="nm-in" id="nbName" maxlength="20" placeholder="名前を追加" value="${esc(prevName)}"
+                 onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addAndChoose()}">
+          <input class="em-in" id="nbEmoji" maxlength="16" placeholder="😀" value="${esc(prevEmoji)}">
+          <button type="button" onclick="addAndChoose()">ADD</button>
         </div>
         ${meId
-          ? `<button class="closex" onclick="closeOverlay()">CLOSE</button>`
-          : `<button class="closex" onclick="enterBrowseOnly()">見るだけ // VIEW ONLY</button>`}
+          ? `<button class="closex" type="button" onclick="closeOverlay()">CLOSE</button>`
+          : `<button class="closex" type="button" onclick="enterBrowseOnly()">見るだけ // VIEW ONLY</button>`}
       </div>
     </div>`;
+}
+async function delMemberOnboard(ev, id) {
+  if (ev) ev.stopPropagation();
+  const m = state.members.find(x=>x.id===id);
+  const name = m ? m.name : id;
+  if (state.adminRequired && !adminKey) {
+    const k = prompt('管理キー(ADMIN_KEY)を入力してください');
+    if (!k) return;
+    setAdminKey(k);
+  }
+  if (!confirm(`${name} を名簿から削除しますか?\n(今日の状態も消えます)`)) return;
+  try {
+    await api('/api/members/'+encodeURIComponent(id), { method:'DELETE' });
+    await refresh(true);
+    openOnboard(true);
+    toast(`${name} を削除しました`);
+  } catch(e){ toast(e.message); }
 }
 function chooseMe(id){
   browseOnly = false;
