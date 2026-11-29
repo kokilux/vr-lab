@@ -1,5 +1,5 @@
 /* ラボいる? Service Worker — ルート/サブパス(GitHub Pages等)両対応 */
-const CACHE = 'labiru-v7';
+const CACHE = 'labiru-v8';
 const CORE = [
   './',
   './index.html',
@@ -45,12 +45,13 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // 外部オリジン(Supabase API等)・非GET・API要求は一切キャッシュ介入せず素通し
+  if (url.origin !== self.location.origin) return;
   const scopePath = new URL(self.registration.scope).pathname;
   const relPath = url.pathname.startsWith(scopePath)
     ? url.pathname.slice(scopePath.length)
     : url.pathname.replace(/^\//, '');
 
-  // API要求やGET以外は素通し
   if (e.request.method !== 'GET' || relPath.startsWith('api/') || url.pathname.startsWith('/api/')) return;
 
   e.respondWith(
