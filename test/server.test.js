@@ -417,4 +417,14 @@ test('GitHub Pages compatibility, PWA manifest icon dimensions, Service Worker p
   assert.ok(html.includes('delMemberOnboard'), 'onboard modal must allow deleting default/existing members');
   const holoSrc = fs.readFileSync(path.join(publicDir, 'holo.js'), 'utf8');
   assert.equal(holoSrc.includes('fxPortal'), false, 'coming status must not use flashy fxPortal warp-hole');
+
+  // 5. Supabase Realtime integration & secret-safety checks
+  assert.ok(fs.existsSync(path.join(repoRoot, 'supabase', 'schema.sql')), 'supabase/schema.sql must exist');
+  assert.ok(html.includes('connectSupabaseRealtime'), 'index.html must include Supabase Realtime WebSocket sync');
+  assert.ok(html.includes('supabaseRpc'), 'index.html must include Supabase PostgREST RPC client');
+  assert.equal(
+    /service_role|sb_secret_/i.test(html),
+    false,
+    'client HTML must never contain service_role or sb_secret keys'
+  );
 });

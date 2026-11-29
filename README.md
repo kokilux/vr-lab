@@ -43,16 +43,14 @@ npm test           # 自動テスト実行(API・JST日次リセット・PWA整�
 | `ADMIN_KEY` | 未設定(無効) | 設定時、ラボ名変更・メンバー削除・復元・日次手動リセットに管理キー(`X-Admin-Key`)を要求 |
 | `CORS_ORIGIN` | 未設定(無効) | 外部フロントエンド(例: `https://kokilux.github.io`)からのAPI接続を許可するオリジン(カンマ区切り可) |
 
-### 1. GitHub Pages で公開する(サーバー不要のデモ / フロント公開)
+### 1. GitHub Pages + Supabase で公開する(標準・リアルタイム全員共有)
 
-同梱の GitHub Actions (`.github/workflows/deploy-pages.yml`) により、`public/` ディレクトリをそのまま GitHub Pages (`https://<owner>.github.io/<repo>/`) に公開できます。
+同梱の GitHub Actions (`.github/workflows/deploy-pages.yml`) と **Supabase (`vr-lab`)** により、サーバー管理・スリープ待ちゼロで全員のスマホ・PCからリアルタイム共有できます。
 
-1. GitHub リポジトリの **Settings → Pages** を開く
-2. **Build and deployment → Source** で **GitHub Actions** を選択する
-3. `main` ブランチへ push すると(または **Actions** タブから手動実行すると)テスト通過後に自動デプロイされます
-
-- **単体動作(LOCALモード)**: バックエンドがない静的環境(GitHub Pages等)では自動的にブラウザ内ストレージ(`localStorage` + `BroadcastChannel` タブ間同期 + JST 0時リセット)で全機能(状態変更・アバター工房・バックアップ等)がそのまま動作します。
-- **外部バックエンド連携**: メンバー全員でリアルタイム共有したい場合は、`server.js` を Render / Railway 等で起動して `CORS_ORIGIN=https://<owner>.github.io` を設定し、GitHub Pages 側の設定(⚙) → **SERVER LINK** にサーバーURLを入力(または `?api=https://...` 付きURLを共有)してください。
+- **リアルタイム同期の仕組み**:
+  - PostgREST RPC (`lab_get_state`, `lab_set_status`, `lab_add_member` 等) + **Supabase Realtime WebSocket** (`postgres_changes` + `broadcast`) で、誰かがステータスを変更した瞬間に全員の画面へ即時反映されます。
+  - DB側(`supabase/schema.sql`)でも Row Level Security (RLS) と入力バリデーション、および **JST 0:00 の自動履歴パージ(過去日の在室データを残さない設計)** が有効化されています。
+- **モード切替**: 設定(⚙) → **CLOUD SYNC** から「Supabase リアルタイム共有」と「この端末のみ(LOCAL)」をワンタップで切り替え可能です。
 
 ### 2. Node.js ホスティングで公開する(Render / Railway / Fly.io 等)
 

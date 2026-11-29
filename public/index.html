@@ -762,7 +762,12 @@ function sanitizeApiBase(raw) {
   }
 }
 
-const queryApiParam = new URLSearchParams(location.search).get('api');
+/* Supabase Cloud Realtime 設定(公開用 anon キー・RLS + RPC で保護済み) */
+const DEFAULT_SUPABASE_URL = 'https://cihdmimvqrdtqpsrhnuj.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpaGRtaW12cXJkdHFwc3JobnVqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTk2MjUsImV4cCI6MjExMTUzNTYyNX0.Z6k7zIeprlsh1L0LCSgz5pLC3mfeiT_clQ7lpRr-YC8';
+
+const urlSearch = new URLSearchParams(location.search);
+const queryApiParam = urlSearch.get('api');
 if (queryApiParam !== null) {
   const cleanedQueryApi = sanitizeApiBase(queryApiParam);
   try {
@@ -770,10 +775,20 @@ if (queryApiParam !== null) {
     else localStorage.removeItem('labapi');
   } catch {}
 }
+const queryModeParam = urlSearch.get('mode');
+if (queryModeParam === 'local' || queryModeParam === 'cloud') {
+  try {
+    if (queryModeParam === 'local') localStorage.setItem('labmode', 'local');
+    else localStorage.removeItem('labmode');
+  } catch {}
+}
 
 let customApiBase = sanitizeApiBase(localStorage.getItem('labapi') || '');
-let staticMode = !customApiBase && (location.hostname.endsWith('.github.io') || location.protocol === 'file:');
+let forcedLocalMode = localStorage.getItem('labmode') === 'local';
+let supabaseMode = !customApiBase && !forcedLocalMode && location.protocol !== 'file:' && Boolean(DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_ANON_KEY);
+let staticMode = !customApiBase && !supabaseMode && (forcedLocalMode || location.hostname.endsWith('.github.io') || location.protocol === 'file:');
 let serverConfirmed = false;
+let sbJoined = false;
 let lastBig = '';
 let view = localStorage.getItem('labview') || 'space';
 let online = true;
@@ -797,12 +812,14 @@ function updateLiveBadge() {
   if (staticMode) {
     b.classList.remove('off');
     b.classList.add('demo');
-    b.title = 'ブラウザ保存モード(GitHub Pages / スタンドアロン)';
+    b.title = 'ブラウザ保存モード(この端末のみ)';
     b.innerHTML = '<i></i>LOCAL';
   } else {
     b.classList.remove('demo');
     b.classList.toggle('off', !online);
-    b.title = '';
+    b.title = supabaseMode
+      ? (online ? (sbJoined ? 'Supabase リアルタイム共有中(WebSocket接続済)' : 'Supabase クラウド共有中') : 'Supabase に接続できません')
+      : '';
     b.innerHTML = online ? '<i></i>LIVE' : '<i></i>OFFLINE';
   }
 }
@@ -1111,8 +1128,221 @@ async function localApi(path, opts = {}) {
   throw new Error('Unsupported API path');
 }
 
+/* ================= Supabase Realtime + PostgREST 連携 ================= */
+let sbWs = null;
+let sbHbTimer = null;
+let sbReconTimer = null;
+let sbSyncDebounce = null;
+let sbRef = 0;
+let sbRetryCount = 0;
+
+function scheduleRealtimeRefresh() {
+  clearTimeout(sbSyncDebounce);
+  sbSyncDebounce = setTimeout(() => {
+    if (supabaseMode) refresh(true);
+  }, 90);
+}
+
+function notifyRealtimeSync() {
+  if (localSyncChannel) localSyncChannel.postMessage('sync');
+  if (sbWs && sbWs.readyState === WebSocket.OPEN && sbJoined) {
+    try {
+      sbWs.send(JSON.stringify({
+        topic: 'realtime:public:lab',
+        event: 'broadcast',
+        payload: { type: 'broadcast', event: 'lab-sync', payload: { t: Date.now() } },
+        ref: String(++sbRef),
+      }));
+    } catch {}
+  }
+}
+
+function disconnectSupabaseRealtime() {
+  clearInterval(sbHbTimer); sbHbTimer = null;
+  clearTimeout(sbReconTimer); sbReconTimer = null;
+  sbJoined = false;
+  if (sbWs) {
+    try { sbWs.onclose = null; sbWs.close(); } catch {}
+    sbWs = null;
+  }
+  updateLiveBadge();
+}
+
+function connectSupabaseRealtime() {
+  if (!supabaseMode || typeof WebSocket === 'undefined') return;
+  if (sbWs && (sbWs.readyState === WebSocket.OPEN || sbWs.readyState === WebSocket.CONNECTING)) return;
+  clearTimeout(sbReconTimer);
+  const wsBase = DEFAULT_SUPABASE_URL.replace(/^http/, 'ws');
+  const wsUrl = `${wsBase}/realtime/v1/websocket?apikey=${encodeURIComponent(DEFAULT_SUPABASE_ANON_KEY)}&vsn=1.0.0`;
+  let ws;
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch {
+    return;
+  }
+  sbWs = ws;
+  sbJoined = false;
+
+  ws.onopen = () => {
+    if (sbWs !== ws) return;
+    sbRetryCount = 0;
+    const joinRef = String(++sbRef);
+    ws.send(JSON.stringify({
+      topic: 'realtime:public:lab',
+      event: 'phx_join',
+      payload: {
+        config: {
+          broadcast: { ack: false, self: false },
+          presence: { key: '' },
+          postgres_changes: [
+            { event: '*', schema: 'public', table: 'lab_statuses' },
+            { event: '*', schema: 'public', table: 'lab_members' },
+            { event: '*', schema: 'public', table: 'lab_config' },
+          ],
+        },
+        access_token: DEFAULT_SUPABASE_ANON_KEY,
+      },
+      ref: joinRef,
+      join_ref: joinRef,
+    }));
+    clearInterval(sbHbTimer);
+    sbHbTimer = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          topic: 'phoenix',
+          event: 'heartbeat',
+          payload: {},
+          ref: String(++sbRef),
+        }));
+      }
+    }, 25000);
+  };
+
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.topic === 'realtime:public:lab' && msg.event === 'phx_reply' && msg.payload?.status === 'ok' && !sbJoined) {
+        sbJoined = true;
+        updateLiveBadge();
+      } else if (msg.event === 'postgres_changes' || msg.event === 'broadcast') {
+        scheduleRealtimeRefresh();
+      }
+    } catch {}
+  };
+
+  ws.onerror = () => {};
+  ws.onclose = () => {
+    if (sbWs === ws) sbWs = null;
+    sbJoined = false;
+    clearInterval(sbHbTimer); sbHbTimer = null;
+    updateLiveBadge();
+    if (supabaseMode && !document.hidden) {
+      const delay = Math.min(15000, 1200 * Math.pow(1.6, sbRetryCount++));
+      sbReconTimer = setTimeout(connectSupabaseRealtime, delay);
+    }
+  };
+}
+
+async function supabaseRpc(fnName, params = {}) {
+  const res = await fetch(`${DEFAULT_SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+    method: 'POST',
+    headers: {
+      'apikey': DEFAULT_SUPABASE_ANON_KEY,
+      'Authorization': `Bearer ${DEFAULT_SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.error || `Supabase HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function supabaseApi(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const body = opts.body ? JSON.parse(opts.body) : {};
+
+  if (method === 'GET' && path === '/api/state') {
+    return supabaseRpc('lab_get_state', {});
+  }
+  if (method === 'POST' && path === '/api/config') {
+    const res = await supabaseRpc('lab_set_config', { p_lab_name: typeof body.labName === 'string' ? body.labName : '' });
+    notifyRealtimeSync();
+    return res;
+  }
+  if (method === 'POST' && path === '/api/status') {
+    const res = await supabaseRpc('lab_set_status', {
+      p_member_id: body.memberId || '',
+      p_status: body.status ?? null,
+      p_eta: body.eta ?? null,
+      p_note: typeof body.note === 'string' ? body.note : '',
+    });
+    notifyRealtimeSync();
+    return res;
+  }
+  if (method === 'POST' && path === '/api/day/clear') {
+    const res = await supabaseRpc('lab_clear_day', {});
+    notifyRealtimeSync();
+    return res;
+  }
+  if (method === 'POST' && path === '/api/members') {
+    const res = await supabaseRpc('lab_add_member', {
+      p_name: typeof body.name === 'string' ? body.name : '',
+      p_emoji: cleanLocalEmoji(body.emoji) || '🙂',
+      p_avatar: body.avatar ? cleanLocalAvatar(body.avatar) : null,
+    });
+    notifyRealtimeSync();
+    return res;
+  }
+  const memberMatch = path.match(/^\/api\/members\/([^/]+)$/);
+  if (memberMatch) {
+    const id = decodeURIComponent(memberMatch[1]);
+    if (method === 'PATCH') {
+      const res = await supabaseRpc('lab_update_member', {
+        p_id: id,
+        p_name: body.name !== undefined ? String(body.name) : null,
+        p_emoji: body.emoji !== undefined ? (cleanLocalEmoji(body.emoji) || null) : null,
+        p_avatar: body.avatar !== undefined ? cleanLocalAvatar(body.avatar) : null,
+      });
+      notifyRealtimeSync();
+      return res;
+    }
+    if (method === 'DELETE') {
+      const res = await supabaseRpc('lab_delete_member', { p_id: id });
+      notifyRealtimeSync();
+      return res;
+    }
+  }
+  if (method === 'GET' && path === '/api/export') {
+    const st = await supabaseRpc('lab_get_state', {});
+    return {
+      app: 'labiru',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      config: st.config,
+      members: st.members,
+    };
+  }
+  if (method === 'POST' && path === '/api/import') {
+    if (!body || body.app !== 'labiru' || !Array.isArray(body.members)) {
+      throw new Error('バックアップファイルの形式が正しくありません');
+    }
+    const res = await supabaseRpc('lab_import_backup', {
+      p_config: body.config || {},
+      p_members: body.members,
+    });
+    notifyRealtimeSync();
+    return res;
+  }
+  throw new Error('Unsupported API path');
+}
+
 if (localSyncChannel) {
-  localSyncChannel.addEventListener('message', () => { if (staticMode) refresh(true); });
+  localSyncChannel.addEventListener('message', () => {
+    if (staticMode || supabaseMode) refresh(true);
+  });
 }
 addEventListener('storage', (ev) => {
   if (ev.key === STATIC_DB_KEY && staticMode) refresh(true);
@@ -1134,6 +1364,7 @@ function stateSig(s) {
 }
 
 async function api(path, opts) {
+  if (supabaseMode) return supabaseApi(path, opts);
   if (staticMode) return localApi(path, opts);
   const headers = { ...(opts?.headers || {}) };
   if (opts?.body !== undefined && !headers['Content-Type']) {
@@ -1852,21 +2083,31 @@ function openSettings(preserveScroll = false) {
       </div>
     </div>` : '';
 
-  const serverLinkSection = (staticMode || customApiBase) ? `
+  const serverLinkSection = `
     <div class="sec">
-      <div class="sh">SERVER LINK<span class="ln"></span></div>
-      <div class="cfgrow">
-        <input id="cfgApiBase" maxlength="200" placeholder="外部API URL (例: https://lab.example.com)"
-               value="${esc(customApiBase)}">
-        <button class="btn2 cy" onclick="saveApiBase()">接続</button>
-        ${customApiBase ? '<button class="btn2" onclick="clearApiBase()">解除</button>' : ''}
+      <div class="sh">CLOUD SYNC<span class="ln"></span></div>
+      <div class="datarow" style="margin-bottom:8px">
+        <button class="btn2 ${supabaseMode ? 'cy' : ''}" type="button" onclick="setSyncMode('cloud')">
+          ${supabaseMode ? '🟢 ' : ''}Supabase リアルタイム共有
+        </button>
+        <button class="btn2 ${staticMode ? 'cy' : ''}" type="button" onclick="setSyncMode('local')">
+          ${staticMode ? '🟡 ' : ''}この端末のみ(LOCAL)
+        </button>
       </div>
-      <div class="hint" style="margin-top:6px;text-align:left">
-        ${staticMode
-          ? '現在: ローカルモード(GitHub Pages等・このブラウザ内に保存)。全員でリアルタイム共有する場合は外部サーバーURLを設定してください。'
-          : '現在: 外部サーバー接続中 (' + esc(customApiBase) + ')'}
+      <div class="hint" style="margin-top:4px;text-align:left">
+        ${supabaseMode
+          ? `現在: <b>Supabase (vr-lab)</b> で全員とリアルタイム共有中${sbJoined ? ' (WebSocket即時同期ON)' : ''}。URLを共有するだけで全員のスマホ・PCが連動します。`
+          : customApiBase
+            ? '現在: 外部APIサーバー接続中 (' + esc(customApiBase) + ')'
+            : '現在: ローカルモード(このブラウザ内にのみ保存)。全員で共有するには「Supabase リアルタイム共有」を選択してください。'}
       </div>
-    </div>` : '';
+      ${customApiBase ? `
+      <div class="cfgrow" style="margin-top:8px">
+        <input id="cfgApiBase" maxlength="200" placeholder="外部API URL" value="${esc(customApiBase)}">
+        <button class="btn2 cy" type="button" onclick="saveApiBase()">更新</button>
+        <button class="btn2" type="button" onclick="clearApiBase()">解除</button>
+      </div>` : ''}
+    </div>`;
 
   $('#overlay').innerHTML = `
     <div class="modalbg${animCls}" onclick="if(event.target===this)closeOverlay()">
@@ -1961,6 +2202,29 @@ async function saveConfig() {
     await refresh(true); toast('ラボ名を保存しました');
   } catch(e){ toast(e.message); }
 }
+function recomputeModes() {
+  supabaseMode = !customApiBase && !forcedLocalMode && location.protocol !== 'file:' && Boolean(DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_ANON_KEY);
+  staticMode = !customApiBase && !supabaseMode && (forcedLocalMode || location.hostname.endsWith('.github.io') || location.protocol === 'file:');
+  serverConfirmed = false;
+  if (supabaseMode) connectSupabaseRealtime();
+  else disconnectSupabaseRealtime();
+  updateLiveBadge();
+}
+
+async function setSyncMode(mode) {
+  customApiBase = '';
+  forcedLocalMode = mode === 'local';
+  try {
+    localStorage.removeItem('labapi');
+    if (forcedLocalMode) localStorage.setItem('labmode', 'local');
+    else localStorage.removeItem('labmode');
+  } catch {}
+  recomputeModes();
+  await refresh(true);
+  openSettingsRe();
+  toast(supabaseMode ? 'Supabase リアルタイム共有に切替えました // LIVE' : 'この端末のみのローカルモードに切替えました');
+}
+
 async function saveApiBase() {
   const raw = $('#cfgApiBase')?.value || '';
   const cleaned = sanitizeApiBase(raw);
@@ -1969,16 +2233,19 @@ async function saveApiBase() {
     return;
   }
   customApiBase = cleaned;
-  staticMode = !customApiBase && (location.hostname.endsWith('.github.io') || location.protocol === 'file:');
-  serverConfirmed = false;
+  if (cleaned) forcedLocalMode = false;
   try {
-    if (customApiBase) localStorage.setItem('labapi', customApiBase);
-    else localStorage.removeItem('labapi');
+    if (customApiBase) {
+      localStorage.setItem('labapi', customApiBase);
+      localStorage.removeItem('labmode');
+    } else {
+      localStorage.removeItem('labapi');
+    }
   } catch {}
-  updateLiveBadge();
+  recomputeModes();
   await refresh(true);
   openSettingsRe();
-  toast(customApiBase ? '外部サーバーに接続しました' : 'ローカルモードに切替えました');
+  toast(customApiBase ? '外部サーバーに接続しました' : 'Supabase 共有モードに戻しました');
 }
 async function clearApiBase() {
   const el = $('#cfgApiBase');
@@ -2035,16 +2302,25 @@ async function clearDay() {
 function closeOverlay(){ editingId = null; $('#overlay').innerHTML=''; }
 $('#gearBtn').addEventListener('click', () => openSettings(false));
 
+connectSupabaseRealtime();
 refresh();
 setInterval(() => {
+  if (document.hidden) return;
   // ローカルモード時は無駄な通信を行わず日付更新(JST 0時リセット)のみ監視
   if (staticMode) {
     if (state.today !== clientTodayJST()) refresh(true);
     return;
   }
+  // Supabase モード時も WebSocket が切断されている場合のフォールバック + 0時リセット検知として軽く同期
+  if (supabaseMode) connectSupabaseRealtime();
   refresh();
-}, 8000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}, 12000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    if (supabaseMode) connectSupabaseRealtime();
+    refresh();
+  }
+});
 </script>
 <script type="module" src="./holo.js"></script>
 </body>
