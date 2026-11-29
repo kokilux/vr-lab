@@ -3,7 +3,8 @@ node_modules/
 
 # ランタイムデータ(メンバー名簿・在室状態。初回起動時に自動生成される)
 db.json
-db.json.tmp
+db.json*.tmp
+db.json.corrupt.*
 
 # OS / エディタ
 .DS_Store
