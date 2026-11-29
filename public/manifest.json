@@ -2,11 +2,13 @@
   "name": "ラボいる?",
   "short_name": "ラボいる?",
   "description": "研究室に今日誰がいるか、ひと目でわかる",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#05070f",
-  "theme_color": "#05070f",
+  "background_color": "#04060e",
+  "theme_color": "#04060e",
   "icons": [
-    { "src": "/assets/logo.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+    { "src": "./assets/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

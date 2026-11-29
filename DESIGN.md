@@ -90,26 +90,40 @@ undecided(未定) ─┬─> coming(〇時ごろ行く) ──> here(いまい�
 - **ポーリング**: 実装が単純で確実。切断・再接続の面倒がない
 - 将来大学サーバや Raspberry Pi、無料PaaS(Render等)にそのまま置ける
 
-### API
-| メソッド | パス | 用途 |
-|---|---|---|
-| GET | `/api/state` | 今日の全員の状態+メンバー一覧 |
-| POST | `/api/status` | 自分の状態を更新 `{memberId, status, eta?, note?}` |
-| POST | `/api/members` | メンバー追加 `{name, emoji}` |
-| DELETE | `/api/members/:id` | メンバー削除 |
+### API(v1.3 現行仕様)
+| メソッド | パス | 管理キー(`ADMIN_KEY`設定時) | 用途 |
+|---|---|---|---|
+| GET | `/api/state` | 不要 | 今日の全員の状態+メンバー一覧+設定取得 |
+| POST | `/api/status` | 不要 | 自分の状態を更新 `{memberId, status, eta?, note?}` |
+| POST | `/api/members` | 不要 | メンバー追加 `{name, emoji?, avatar?}` |
+| PATCH | `/api/members/:id` | 不要 | メンバー編集(名前・絵文字・アバター `{name?, emoji?, avatar?}`) |
+| DELETE | `/api/members/:id` | 必要 | メンバー削除 |
+| POST | `/api/config` | 必要 | ラボ設定更新 `{labName}` |
+| POST | `/api/day/clear` | 必要 | 今日の全員の状態を手動リセット |
+| GET | `/api/export` | 不要 | 名簿+ラボ設定のJSONバックアップ出力 |
+| POST | `/api/import` | 必要 | バックアップJSONからの名簿+設定復元 |
 
 ### データ(db.json)
 ```json
 {
-  "members": [{ "id": "m1", "name": "田中", "emoji": "🦉" }],
+  "config": { "labName": "山田研究室" },
+  "members": [
+    {
+      "id": "a1b2c3d4",
+      "name": "田中",
+      "emoji": "🦉",
+      "avatar": { "model": "droid", "color": "cyan", "item": "none" }
+    }
+  ],
   "days": {
     "2026-10-14": {
-      "m1": { "status": "here", "eta": null, "note": "実験中", "updatedAt": "..." }
+      "a1b2c3d4": { "status": "here", "eta": null, "note": "実験中", "updatedAt": "..." }
     }
   }
 }
 ```
-- 日付キーは Asia/Tokyo 基準。過去日のエントリは起動時に自動削除(履歴を持たない設計をデータ層でも保証)
+- 日付キーは Asia/Tokyo 基準。過去日のエントリは起動時および定期チェックで自動削除(履歴を持たない設計をデータ層でも保証)
+- 保存先パスは `DB_PATH` 環境変数で変更可能。既存 `db.json` が破損していた場合は `db.json.corrupt.<timestamp>` に自動退避してから復旧する
 
 ## 5.5 デザイン言語「LAB-IRU OS v20.50」(2050年ネオン・シネマティック)
 
@@ -119,8 +133,8 @@ undecided(未定) ─┬─> coming(〇時ごろ行く) ──> here(いまい�
 - **3D表現**: サマリーカードはポインタ/ジャイロ追従の3Dチルト(perspective + preserve-3d、テキストは translateZ で浮遊)。待機中は緩やかな浮遊アニメーション
 - **ホログラム演出**: アバターは回転するコニックグラデーションのホロリング+床面投影グロー。ヒーロー画像にはホロスイープ(光の走査)とKen Burnsズーム
 - **粒子**: canvas によるシアン/マゼンタ/グリーンの浮遊ホロ粒子(42個、DPR上限2、タブ非表示時は描画停止)
-- **アイコン**: 絵文字を廃し、ネオングロー付きインラインSVG(フラスコ=ON-SITE、時計=INBOUND、六角形?=MAYBE、家=REMOTE、退室矢印=LOGGED OUT)
-- **モーション原則**: 入場は stagger(40〜60ms刻み)、状態変化はグリッチ(RGBずれ0.5秒)、操作フィードバックはトースト+発光。すべて `prefers-reduced-motion` で無効化可能
+- **アイコン**: ステータス表示はネオングロー付きインラインSVG(フラスコ=ON-SITE、時計=INBOUND、六角形?=MAYBE、家=REMOTE、退室矢印=LOGGED OUT)、メンバー個人の識別バッジやリモートポッドには絵文字アイコン(ZWJ結合絵文字対応)を併用
+- **モーション原則**: 入場は stagger(40〜60ms刻み)、状態変化はグリッチ(RGBずれ0.5秒)、操作フィードバックはトースト+発光。CSS演出・粒子・3Dボクセル回転すべて `prefers-reduced-motion` で無効化(静止描画に切替)可能
 - **生成アセット**: ホログラムのフクロウ(ロゴ)、待機モードの無人ラボ/稼働中ラボの3Dレンダ調シーン2枚
 
 ## 5.6 空間ビュー「HOLO LAB SPACE」(バーチャルオフィスUI)
@@ -197,7 +211,8 @@ undecided(未定) ─┬─> coming(〇時ごろ行く) ──> here(いまい�
 - ヘッダーに**アークリアクター**(CSS conic-gradient、二重反転回転)。
 - タイトルの「?」とMAYBEゾーン等に**ゴールドアクセント**(--gold: #ffc24d)。
 - 自分のアバター足元に**回転ターゲットレティクル**(金の二重破線リング、遠近rotateX)。
-- Service Worker キャッシュを labiru-v2 に更新(holo.js 追加)。
+- Service Worker キャッシュ(`labiru-v5`)でアプリシェル・`holo.js`・`vendor/pixelfx` のESモジュール群を一括プリキャッシュし、ナビゲーション時のみHTMLフォールバックを返す。
+- 初回アクセス時の「見るだけ // VIEW ONLY」モード対応により、未登録の閲覧者や共有ディスプレイでもそのままボードを表示可能。
 
 ## 6. ロードマップ
 

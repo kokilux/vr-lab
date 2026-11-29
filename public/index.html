@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04060e">
-<link rel="icon" href="/assets/logo.png">
-<link rel="apple-touch-icon" href="/assets/logo.png">
-<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="./assets/logo-192.png">
+<link rel="apple-touch-icon" href="./assets/logo-192.png">
+<link rel="manifest" href="./manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -276,6 +276,10 @@
                   50%{transform:translateY(-7px) rotate(1.5deg)}}
   .av.maybe{opacity:.68;animation:avin .5s both, holoflk 3.4s steps(3) 1.2s infinite}
   @keyframes holoflk{0%,88%,100%{opacity:.68}90%,94%{opacity:.3}}
+  .av.here.steady{animation:bob 4.5s ease-in-out infinite}
+  .av.coming.steady{animation:walk 1.1s ease-in-out infinite}
+  .av.maybe.steady{animation:holoflk 3.4s steps(3) infinite}
+  .modalbg.noanim,.modal.noanim{animation:none}
 
   .nosig{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);
     font-family:var(--disp);font-size:17px;letter-spacing:5px;color:rgba(47,224,255,.5);
@@ -503,6 +507,8 @@
   .filein{display:none}
   .sum-live.off{color:var(--magenta);border-color:rgba(240,92,255,.45)}
   .sum-live.off i{background:var(--magenta);box-shadow:0 0 8px var(--magenta)}
+  .sum-live.demo{color:var(--gold);border-color:rgba(255,194,77,.45)}
+  .sum-live.demo i{background:var(--gold);box-shadow:0 0 8px var(--gold)}
 
   /* ====== アバター工房モーダル ====== */
   .forgeprev{display:flex;align-items:center;gap:14px;background:rgba(4,8,18,.55);
@@ -594,7 +600,7 @@
 <div id="boot">
   <div class="boot-scan"></div>
   <div class="boot-in">
-    <img src="/assets/logo.png" alt="">
+    <img src="./assets/logo-192.png" alt="">
     <div class="boot-ttl">LAB IRU?<small>OS&nbsp;&nbsp;v20.50</small></div>
     <div id="bootLog"></div>
     <div class="boot-bar"><i id="bootFill"></i></div>
@@ -606,7 +612,7 @@
 
 <div class="wrap">
   <header>
-    <img src="/assets/logo.png" alt="LAB IRU?">
+    <img src="./assets/logo-192.png" alt="LAB IRU?">
     <div class="reactor" aria-hidden="true"></div>
     <div>
       <div class="ttl">LAB IRU<span class="q">?</span></div>
@@ -628,7 +634,7 @@
     <div class="hud scenehud">
       <span class="ck tl"></span><span class="ck br"></span>
       <div class="stage" id="stage">
-        <div class="backdrop"><img id="bgImg" src="/assets/empty.jpg" alt=""></div>
+        <div class="backdrop"><img id="bgImg" src="./assets/empty.jpg" alt=""></div>
         <div class="floorwrap" id="floorwrap">
           <div class="floor"></div>
         </div>
@@ -671,30 +677,111 @@ const STATUS_META = {
   undecided:{label:'未定',    en:'UNKNOWN',   ic:'i-ghost', c:'c-off'   }
 };
 
-let state = { members: [], statuses: {}, today: '', config: {} };
+function clientTodayJST() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+}
+function loadCachedState() {
+  const today = clientTodayJST();
+  try {
+    const c = JSON.parse(localStorage.getItem('labstate_cache') || 'null');
+    if (c && Array.isArray(c.members)) {
+      return {
+        today,
+        adminRequired: Boolean(c.adminRequired),
+        config: c.config && typeof c.config === 'object' ? c.config : {},
+        members: c.members,
+        // 日付が変わっていたら過去日のステータスは絶対に引き継がない(履歴ゼロ保証)
+        statuses: c.today === today && c.statuses && typeof c.statuses === 'object' ? c.statuses : {}
+      };
+    }
+  } catch {}
+  return { members: [], statuses: {}, today, config: {}, adminRequired: false };
+}
+function saveCachedState(s) {
+  try {
+    localStorage.setItem('labstate_cache', JSON.stringify({
+      today: s.today,
+      adminRequired: Boolean(s.adminRequired),
+      config: s.config,
+      members: s.members,
+      statuses: s.statuses
+    }));
+  } catch {}
+}
+
+let state = loadCachedState();
 let meId = localStorage.getItem('labme') || null;
 let noteDraft = null;
+function sanitizeApiBase(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+const queryApiParam = new URLSearchParams(location.search).get('api');
+if (queryApiParam !== null) {
+  const cleanedQueryApi = sanitizeApiBase(queryApiParam);
+  try {
+    if (cleanedQueryApi) localStorage.setItem('labapi', cleanedQueryApi);
+    else localStorage.removeItem('labapi');
+  } catch {}
+}
+
+let customApiBase = sanitizeApiBase(localStorage.getItem('labapi') || '');
+let staticMode = !customApiBase && (location.hostname.endsWith('.github.io') || location.protocol === 'file:');
+let serverConfirmed = false;
 let lastBig = '';
 let view = localStorage.getItem('labview') || 'space';
 let online = true;
+let hasLoadedOnce = false;
+let hasRenderedOnce = false;
+let lastStateSig = '';
+let lastRenderedView = '';
+let lastRenderedMeId = undefined;
+let lastDockKey = '';
+let isNoteComposing = false;
+let browseOnly = sessionStorage.getItem('labbrowse') === '1';
+let adminKey = sessionStorage.getItem('labadmin') || '';
+const seenStageAvatars = new Set();
 
 const EMOJIS = ['🦉','🐧','🦊','🐸','🐼','🐨','🦁','🐯','🐙','🦄','🐢','🐰',
                 '🦆','🐹','🐻','🐱','🐶','🐵','🦅','🦋','🐳','🦖','🤖','👾'];
 
-function setOnline(v) {
-  if (online === v) return;
-  online = v;
+function updateLiveBadge() {
   const b = $('#liveBadge');
-  if (b) {
-    b.classList.toggle('off', !v);
-    b.innerHTML = v ? '<i></i>LIVE' : '<i></i>OFFLINE';
+  if (!b) return;
+  if (staticMode) {
+    b.classList.remove('off');
+    b.classList.add('demo');
+    b.title = 'ブラウザ保存モード(GitHub Pages / スタンドアロン)';
+    b.innerHTML = '<i></i>LOCAL';
+  } else {
+    b.classList.remove('demo');
+    b.classList.toggle('off', !online);
+    b.title = '';
+    b.innerHTML = online ? '<i></i>LIVE' : '<i></i>OFFLINE';
   }
-  toast(v ? '再接続しました // ONLINE' : 'サーバーに接続できません // OFFLINE');
 }
 
-// PWA: Service Worker登録
-if ('serviceWorker' in navigator) {
-  addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+function setOnline(v) {
+  if (staticMode) { updateLiveBadge(); return; }
+  if (online === v) return;
+  online = v;
+  updateLiveBadge();
+  toast(v ? '再接続しました // ONLINE' : 'サーバーに接続できません // OFFLINE');
+}
+updateLiveBadge();
+
+// PWA: Service Worker登録(GitHub Pages 等のサブパス配置にも対応)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 }
 
 /* ================= ブート ================= */
@@ -777,26 +864,283 @@ if ('serviceWorker' in navigator) {
   });
 })();
 
-/* ================= データ ================= */
+/* ================= データ(サーバー & GitHub Pages ローカルモード両対応) ================= */
+const STATIC_DB_KEY = 'labiru_static_db';
+const localSyncChannel = typeof BroadcastChannel !== 'undefined'
+  ? new BroadcastChannel('labiru-static-sync')
+  : null;
+
+const LOCAL_VALID_STATUSES = ['here', 'coming', 'maybe', 'absent', 'left'];
+const LOCAL_AV_MODELS = ['droid', 'neko', 'mecha', 'drone', 'slim', 'titan', 'usagi', 'ghost'];
+const LOCAL_AV_COLORS = ['cyan', 'gold', 'magenta', 'green', 'red', 'violet', 'orange', 'white'];
+const LOCAL_AV_ITEMS  = ['none', 'halo', 'hat', 'jet', 'sword', 'flag'];
+const LOCAL_ETA_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const LOCAL_EMOJI_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u{1F1E6}-\u{1F1FF}]{2}|[0-9#*]\uFE0F?\u20E3)/u;
+const localGraphemeSeg = typeof Intl !== 'undefined' && Intl.Segmenter
+  ? new Intl.Segmenter('ja', { granularity: 'grapheme' })
+  : null;
+
+function localId8() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function cleanLocalName(s) {
+  return typeof s === 'string' ? s.trim().slice(0, 20) : '';
+}
+function cleanLocalEmoji(s) {
+  if (typeof s !== 'string') return '';
+  const trimmed = s.trim();
+  if (!trimmed) return '';
+  const first = localGraphemeSeg
+    ? (localGraphemeSeg.segment(trimmed)[Symbol.iterator]().next().value?.segment || '')
+    : Array.from(trimmed)[0] || '';
+  if (!first || first.length > 16 || !LOCAL_EMOJI_RE.test(first)) return '';
+  return first;
+}
+function cleanLocalAvatar(a) {
+  if (typeof a === 'string') a = { model: a };
+  if (!a || typeof a !== 'object') a = {};
+  return {
+    model: LOCAL_AV_MODELS.includes(a.model) ? a.model : 'droid',
+    color: LOCAL_AV_COLORS.includes(a.color) ? a.color : 'cyan',
+    item:  LOCAL_AV_ITEMS.includes(a.item)   ? a.item  : 'none',
+  };
+}
+function seedStaticDb() {
+  const today = clientTodayJST();
+  const nowIso = new Date().toISOString();
+  const m1 = localId8(), m2 = localId8(), m3 = localId8(), m4 = localId8();
+  return {
+    config: { labName: '' },
+    members: [
+      { id: m1, name: '田中', emoji: '🦉', avatar: { model: 'droid', color: 'cyan', item: 'halo' } },
+      { id: m2, name: '佐藤', emoji: '🐧', avatar: { model: 'neko', color: 'gold', item: 'jet' } },
+      { id: m3, name: '鈴木', emoji: '🦊', avatar: { model: 'drone', color: 'violet', item: 'none' } },
+      { id: m4, name: '高橋', emoji: '🐸', avatar: { model: 'mecha', color: 'green', item: 'sword' } },
+    ],
+    days: {
+      [today]: {
+        [m1]: { status: 'here', eta: null, note: 'ゼミ資料づくり', updatedAt: nowIso },
+        [m2]: { status: 'coming', eta: '15:00', note: '昼過ぎに行きます', updatedAt: nowIso },
+        [m3]: { status: 'maybe', eta: null, note: '夕方から行くかも', updatedAt: nowIso },
+      }
+    }
+  };
+}
+function readStaticDb() {
+  const today = clientTodayJST();
+  let db = null;
+  try {
+    db = JSON.parse(localStorage.getItem(STATIC_DB_KEY) || 'null');
+  } catch {}
+  if (!db || typeof db !== 'object' || !Array.isArray(db.members)) {
+    db = seedStaticDb();
+    writeStaticDb(db, false);
+    return db;
+  }
+  if (!db.config || typeof db.config !== 'object') db.config = { labName: '' };
+  if (!db.days || typeof db.days !== 'object') db.days = {};
+  let pruned = false;
+  for (const d of Object.keys(db.days)) {
+    if (d !== today) { delete db.days[d]; pruned = true; }
+  }
+  if (pruned) writeStaticDb(db, false);
+  return db;
+}
+function writeStaticDb(db, notify = true) {
+  try {
+    localStorage.setItem(STATIC_DB_KEY, JSON.stringify(db));
+    if (notify && localSyncChannel) localSyncChannel.postMessage('sync');
+  } catch {}
+}
+
+// GitHub Pages 等の静的ホスティング用クライアント内API実装(server.js と完全互換)
+async function localApi(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const body = opts.body ? JSON.parse(opts.body) : {};
+  const db = readStaticDb();
+  const today = clientTodayJST();
+  const nowIso = new Date().toISOString();
+
+  if (method === 'GET' && path === '/api/state') {
+    return {
+      today,
+      now: nowIso,
+      adminRequired: false,
+      config: db.config,
+      members: db.members,
+      statuses: db.days[today] || {},
+    };
+  }
+  if (method === 'POST' && path === '/api/config') {
+    db.config.labName = (typeof body.labName === 'string' ? body.labName : '').trim().slice(0, 30);
+    writeStaticDb(db);
+    return db.config;
+  }
+  if (method === 'POST' && path === '/api/status') {
+    const { memberId, status, eta, note } = body;
+    if (!db.members.some((m) => m.id === memberId)) throw new Error('メンバーが見つかりません');
+    db.days[today] = db.days[today] || {};
+    if (status === null || status === 'undecided') {
+      delete db.days[today][memberId];
+    } else {
+      if (!LOCAL_VALID_STATUSES.includes(status)) throw new Error('不正なステータスです');
+      const normEta = typeof eta === 'string' ? eta.trim().slice(0, 5) : '';
+      db.days[today][memberId] = {
+        status,
+        eta: status === 'coming' && LOCAL_ETA_RE.test(normEta) ? normEta : null,
+        note: typeof note === 'string' ? note.slice(0, 60) : '',
+        updatedAt: nowIso,
+      };
+    }
+    writeStaticDb(db);
+    return { ok: true };
+  }
+  if (method === 'POST' && path === '/api/day/clear') {
+    db.days[today] = {};
+    writeStaticDb(db);
+    return { ok: true };
+  }
+  if (method === 'POST' && path === '/api/members') {
+    const name = cleanLocalName(body.name);
+    const emoji = cleanLocalEmoji(body.emoji) || '🙂';
+    if (!name) throw new Error('名前を入力してください');
+    if (db.members.some((m) => m.name === name)) throw new Error('同じ名前のメンバーがいます');
+    if (db.members.length >= 60) throw new Error('メンバー数の上限です');
+    const member = { id: localId8(), name, emoji, avatar: cleanLocalAvatar(body.avatar) };
+    db.members.push(member);
+    writeStaticDb(db);
+    return member;
+  }
+  const memberMatch = path.match(/^\/api\/members\/([^/]+)$/);
+  if (memberMatch) {
+    const id = decodeURIComponent(memberMatch[1]);
+    if (method === 'PATCH') {
+      const m = db.members.find((x) => x.id === id);
+      if (!m) throw new Error('メンバーが見つかりません');
+      if (body.name !== undefined) {
+        const name = cleanLocalName(body.name);
+        if (!name) throw new Error('名前を入力してください');
+        if (db.members.some((x) => x.name === name && x.id !== m.id)) throw new Error('同じ名前のメンバーがいます');
+        m.name = name;
+      }
+      if (body.emoji !== undefined) m.emoji = cleanLocalEmoji(body.emoji) || m.emoji;
+      if (body.avatar !== undefined) m.avatar = cleanLocalAvatar(body.avatar);
+      writeStaticDb(db);
+      return m;
+    }
+    if (method === 'DELETE') {
+      const idx = db.members.findIndex((x) => x.id === id);
+      if (idx === -1) throw new Error('メンバーが見つかりません');
+      db.members.splice(idx, 1);
+      for (const d of Object.values(db.days)) delete d[id];
+      writeStaticDb(db);
+      return { ok: true };
+    }
+  }
+  if (method === 'GET' && path === '/api/export') {
+    return {
+      app: 'labiru',
+      version: 1,
+      exportedAt: nowIso,
+      config: db.config,
+      members: db.members,
+    };
+  }
+  if (method === 'POST' && path === '/api/import') {
+    if (!body || body.app !== 'labiru' || !Array.isArray(body.members)) {
+      throw new Error('バックアップファイルの形式が正しくありません');
+    }
+    const members = [];
+    const seenNames = new Set();
+    const seenIds = new Set();
+    for (const m of body.members.slice(0, 60)) {
+      const name = cleanLocalName(m?.name);
+      if (!name || seenNames.has(name)) continue;
+      seenNames.add(name);
+      const validId = typeof m.id === 'string' && /^[0-9a-f]{8}$/.test(m.id) && !seenIds.has(m.id) ? m.id : localId8();
+      seenIds.add(validId);
+      members.push({ id: validId, name, emoji: cleanLocalEmoji(m?.emoji) || '🙂', avatar: cleanLocalAvatar(m?.avatar) });
+    }
+    if (!members.length) throw new Error('有効なメンバーがいません');
+    db.members = members;
+    db.config.labName = (typeof body.config?.labName === 'string' ? body.config.labName : '').trim().slice(0, 30);
+    db.days = {};
+    writeStaticDb(db);
+    return { ok: true, count: members.length };
+  }
+  throw new Error('Unsupported API path');
+}
+
+if (localSyncChannel) {
+  localSyncChannel.addEventListener('message', () => { if (staticMode) refresh(true); });
+}
+addEventListener('storage', (ev) => {
+  if (ev.key === STATIC_DB_KEY && staticMode) refresh(true);
+});
+
+function resolveApiUrl(path) {
+  if (customApiBase) return customApiBase + path;
+  return path.startsWith('/') ? '.' + path : path;
+}
+
+function stateSig(s) {
+  return JSON.stringify({
+    today: s.today,
+    adminRequired: Boolean(s.adminRequired),
+    config: s.config,
+    members: s.members,
+    statuses: s.statuses
+  });
+}
+
 async function api(path, opts) {
-  const r = await fetch(path, opts ? { headers:{'Content-Type':'application/json'}, ...opts } : undefined);
+  if (staticMode) return localApi(path, opts);
+  const headers = { ...(opts?.headers || {}) };
+  if (opts?.body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (adminKey) headers['X-Admin-Key'] = adminKey;
+  const reqInit = opts ? { ...opts, headers } : (adminKey ? { headers } : undefined);
+  const r = await fetch(resolveApiUrl(path), reqInit);
+  // 初回アクセス時に静的ホスティング(404/405)を検出したら自動的にローカルモードへ移行
+  if (!customApiBase && !serverConfirmed && path === '/api/state' && (r.status === 404 || r.status === 405)) {
+    staticMode = true;
+    updateLiveBadge();
+    return localApi(path, opts);
+  }
   if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || 'error');
+  if (path === '/api/state') serverConfirmed = true;
   return r.json();
 }
-async function refresh() {
+
+async function refresh(forceRender = false) {
   try {
     state = await api('/api/state');
+    hasLoadedOnce = true;
+    saveCachedState(state);
     setOnline(true);
-    if (meId && !state.members.some(m => m.id === meId)) { meId = null; localStorage.removeItem('labme'); }
-    render();
-  } catch (e) { setOnline(false); }
+    if (meId && !state.members.some(m => m.id === meId)) {
+      meId = null;
+      localStorage.removeItem('labme');
+    }
+    const sig = stateSig(state);
+    if (forceRender || !hasRenderedOnce || sig !== lastStateSig || view !== lastRenderedView || meId !== lastRenderedMeId) {
+      render();
+    }
+  } catch (e) {
+    setOnline(false);
+    if (!hasRenderedOnce) render();
+  }
 }
+
 async function setStatus(status, eta) {
   try {
     const note = $('#noteInput') ? $('#noteInput').value.trim() : (myEntry()?.note || '');
     await api('/api/status', { method:'POST', body: JSON.stringify({ memberId: meId, status, eta, note }) });
     noteDraft = null;
-    await refresh();
+    await refresh(true);
     const m = STATUS_META[status || 'undecided'];
     toast(status && status !== 'undecided' ? `${m.label} // ${m.en}` : '未定に戻しました // RESET');
   } catch (e) { toast('更新できませんでした: ' + e.message); }
@@ -804,7 +1148,7 @@ async function setStatus(status, eta) {
 function myEntry(){ return meId ? state.statuses[meId] : null; }
 function st(id){ return state.statuses[id]?.status || 'undecided'; }
 function fmtTime(iso){ return new Date(iso).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'}); }
-function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function esc(s){ return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 let toastTimer;
 function toast(msg){
@@ -817,7 +1161,8 @@ function setView(v){
 }
 
 function render() {
-  const d = new Date(state.today + 'T00:00:00');
+  const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(state.today || '') ? state.today : clientTodayJST();
+  const d = new Date(todayStr + 'T00:00:00+09:00');
   $('#dateLabel').textContent = `${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
   $('#dowLabel').textContent = ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
   $('#labNameEl').textContent = state.config?.labName || 'ラボいる?';
@@ -828,6 +1173,10 @@ function render() {
   $('#board').style.display = view==='list' ? '' : 'none';
   if (view==='space') { renderScene(); renderPods(); } else { renderBoard(); }
   renderNudge(); renderDock();
+  hasRenderedOnce = true;
+  lastStateSig = stateSig(state);
+  lastRenderedView = view;
+  lastRenderedMeId = meId;
 }
 
 function counts() {
@@ -856,15 +1205,30 @@ const DESKS = [
 const GATE_SLOTS = [{u:16,v:.80},{u:30,v:.92},{u:38,v:.74},{u:23,v:.68}];
 const WAIT_SLOTS = [{u:72,v:.80},{u:85,v:.92},{u:64,v:.90},{u:78,v:.68}];
 
+// 席・待機スロット超過時はゾーン内で少しずつオフセット配置して完全な重なりを防ぐ
+function slotPos(slots, index, bounds) {
+  const base = slots[index % slots.length];
+  const ring = Math.floor(index / slots.length);
+  if (ring === 0) return base;
+  const dir = (index + ring) % 2 === 0 ? 1 : -1;
+  const spread = Math.ceil(ring / 2);
+  const du = dir * spread * 6.2;
+  const dv = ((ring % 3) - 1) * 0.045 + ring * 0.012;
+  return {
+    u: Math.max(bounds.uMin, Math.min(bounds.uMax, base.u + du)),
+    v: Math.max(bounds.vMin, Math.min(bounds.vMax, base.v + dv)),
+  };
+}
+
 function sceneSummary() {
   const c = counts();
-  let img='/assets/empty.jpg', big='', sub='';
+  let img='./assets/empty.jpg', big='', sub='';
   if (c.here > 0) {
-    img='/assets/active.jpg';
+    img='./assets/active.jpg';
     big = `いま ${c.here}人 オンサイト`;
     sub = c.coming ? `さらに ${c.coming}人 が接近中` : 'ラボは稼働中です';
   } else if (c.coming > 0) {
-    img='/assets/active.jpg';
+    img='./assets/active.jpg';
     big = `${c.coming}人 が接近中`;
     const etas = state.members.map(m=>state.statuses[m.id]).filter(s=>s?.status==='coming'&&s.eta).map(s=>s.eta).sort();
     sub = etas.length ? `最初の到着予定 ${etas[0]}` : 'まだ誰も着いていません';
@@ -917,27 +1281,34 @@ function normAv(a) {
 }
 let pickSel = null;
 
+function forgeTitleHtml(p) {
+  const m = AVATAR_MODELS.find(a=>a.id===p.model) || AVATAR_MODELS[0];
+  const c = AVATAR_COLORS.find(x=>x.id===p.color) || AVATAR_COLORS[0];
+  const it = AVATAR_ITEMS.find(i=>i.id===p.item);
+  return `${esc(m.name)}<span class="fpsub">${esc(c.name)}${p.item!=='none' && it ? ' + '+esc(it.name) : ''}</span>`;
+}
+
 function openAvatarPicker() {
-  if (!meId) { openOnboard(); return; }
-  const me = state.members.find(m=>m.id===meId);
-  pickSel = normAv(me?.avatar);
+  const me = meId ? state.members.find(m=>m.id===meId) : null;
+  if (!meId || !me) { promptSelectId(); return; }
+  pickSel = normAv(me.avatar);
   renderAvatarPicker();
 }
 function renderAvatarPicker() {
   const p = pickSel;
   const models = AVATAR_MODELS.map((a,i)=>`
-    <button class="avcell ${a.id===p.model?'sel':''}" onclick="pickAv('model','${a.id}')"
-            aria-label="${a.name}を選択">
+    <button class="avcell ${a.id===p.model?'sel':''}" data-pick-model="${a.id}" onclick="pickAv('model','${a.id}')"
+            aria-label="${esc(a.name)}を選択">
       <canvas class="holoav" data-holo="pick" data-model="${a.id}" data-color="${p.color}"
               data-item="none" data-seed="${7+i*13}" width="96" height="112"></canvas>
-      <span class="avname">${a.name}</span><span class="aven">${a.en}</span>
+      <span class="avname">${esc(a.name)}</span><span class="aven">${esc(a.en)}</span>
     </button>`).join('');
   const colors = AVATAR_COLORS.map(c=>`
-    <button class="cwell ${c.id===p.color?'sel':''}" style="--cw:${c.hex}"
-            onclick="pickAv('color','${c.id}')" aria-label="${c.name}" title="${c.name}"></button>`).join('');
+    <button class="cwell ${c.id===p.color?'sel':''}" data-pick-color="${c.id}" style="--cw:${c.hex}"
+            onclick="pickAv('color','${c.id}')" aria-label="${esc(c.name)}" title="${esc(c.name)}"></button>`).join('');
   const items = AVATAR_ITEMS.map(it=>`
-    <button class="itchip ${it.id===p.item?'sel':''}" onclick="pickAv('item','${it.id}')">
-      <span class="iticon">${it.icon}</span>${it.name}</button>`).join('');
+    <button class="itchip ${it.id===p.item?'sel':''}" data-pick-item="${it.id}" onclick="pickAv('item','${it.id}')">
+      <span class="iticon">${esc(it.icon)}</span>${esc(it.name)}</button>`).join('');
   $('#overlay').innerHTML = `
     <div class="modalbg" onclick="if(event.target===this)closeOverlay()">
       <div class="modal">
@@ -947,9 +1318,7 @@ function renderAvatarPicker() {
           <canvas class="holoav" id="forgePrev" data-holo="pick" data-model="${p.model}"
                   data-color="${p.color}" data-item="${p.item}" data-seed="11"
                   width="112" height="124"></canvas>
-          <div class="fpname">${AVATAR_MODELS.find(a=>a.id===p.model).name}
-            <span class="fpsub">${AVATAR_COLORS.find(c=>c.id===p.color).name}
-            ${p.item!=='none' ? ' + '+AVATAR_ITEMS.find(i=>i.id===p.item).name : ''}</span></div>
+          <div class="fpname" id="forgeTitle">${forgeTitleHtml(p)}</div>
         </div>
         <div class="sec"><div class="sh">機体 UNIT<span class="ln"></span></div>
           <div class="avgrid g4">${models}</div></div>
@@ -965,27 +1334,47 @@ function renderAvatarPicker() {
 }
 function pickAv(key, val) {
   pickSel[key] = val;
-  const sc = document.querySelector('.modal')?.parentElement?.scrollTop;
-  renderAvatarPicker();
+  const prev = $('#forgePrev');
+  if (!prev) { renderAvatarPicker(); return; }
+  prev.dataset.model = pickSel.model;
+  prev.dataset.color = pickSel.color;
+  prev.dataset.item  = pickSel.item;
+  const ttl = $('#forgeTitle');
+  if (ttl) ttl.innerHTML = forgeTitleHtml(pickSel);
+  document.querySelectorAll('[data-pick-model]').forEach((el) => {
+    el.classList.toggle('sel', el.dataset.pickModel === pickSel.model);
+    const cv = el.querySelector('canvas.holoav');
+    if (cv) cv.dataset.color = pickSel.color;
+  });
+  document.querySelectorAll('[data-pick-color]').forEach((el) => {
+    el.classList.toggle('sel', el.dataset.pickColor === pickSel.color);
+  });
+  document.querySelectorAll('[data-pick-item]').forEach((el) => {
+    el.classList.toggle('sel', el.dataset.pickItem === pickSel.item);
+  });
+  if (window.HOLO) HOLO.sync();
 }
 async function saveAvatar() {
   try {
-    await api('/api/members/'+meId, { method:'PATCH', body: JSON.stringify({ avatar: pickSel }) });
-    await refresh();
+    await api('/api/members/'+encodeURIComponent(meId), { method:'PATCH', body: JSON.stringify({ avatar: pickSel }) });
+    await refresh(true);
     closeOverlay();
     const a = AVATAR_MODELS.find(x=>x.id===pickSel.model);
     toast(`機体を換装: ${a.name} // ${a.en}`);
   } catch(e){ toast(e.message); }
 }
-function avatarHtml(m, cls, tagExtra, pt, delay) {
+function avatarHtml(m, cls, tagExtra, pt, delay, orderIdx, isSteady) {
+  const av = normAv(m.avatar);
+  const zIdx = Math.round(20 + pt.y * 2) + (orderIdx % 8);
+  const animStyle = isSteady ? '' : ` style="animation-delay:${delay}ms"`;
   return `
     <div class="sp2" style="left:${pt.x}%;top:${pt.y}%;
-         transform:translate(-50%,-100%) scale(${pt.s});z-index:${Math.round(20+pt.y)}"
-         onclick="showInfo('${m.id}')">
-      <div class="av ${cls}${m.id===meId?' me':''}" style="animation-delay:${delay}ms">
-        <span class="tag">${m.emoji} ${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}${tagExtra||''}</span>
-        <canvas class="holoav" data-holo="${cls}" data-model="${normAv(m.avatar).model}"
-                data-color="${normAv(m.avatar).color}" data-item="${normAv(m.avatar).item}"
+         transform:translate(-50%,-100%) scale(${pt.s});z-index:${zIdx}"
+         onclick="showInfo('${esc(m.id)}')">
+      <div class="av ${cls}${isSteady?' steady':''}${m.id===meId?' me':''}"${animStyle}>
+        <span class="tag">${esc(m.emoji)} ${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}${tagExtra||''}</span>
+        <canvas class="holoav" data-holo="${cls}" data-model="${esc(av.model)}"
+                data-color="${esc(av.color)}" data-item="${esc(av.item)}"
                 data-seed="${idHash(m.id)}" width="96" height="112"
                 aria-label="${esc(m.name)}のホログラム"></canvas>
       </div>
@@ -1006,8 +1395,10 @@ function renderScene() {
 
   const heres  = state.members.filter(m=>st(m.id)==='here');
   const comings= state.members.filter(m=>st(m.id)==='coming')
-    .sort((a,b)=>(state.statuses[a.id].eta||'99').localeCompare(state.statuses[b.id].eta||'99'));
+    .sort((a,b)=>(state.statuses[a.id].eta||'99:99').localeCompare(state.statuses[b.id].eta||'99:99'));
   const maybes = state.members.filter(m=>st(m.id)==='maybe');
+
+  const currentStageSet = new Set();
 
   // ゾーン・ゲート・動線(SVGオーバーレイ、自前射影)
   const gateA = P(10,.62), gateB = P(30,.62), labC = P(50,.30);
@@ -1037,21 +1428,30 @@ function renderScene() {
   });
   // ON-SITE: デスク席へ
   heres.forEach((m,i)=>{
-    const d = DESKS[i % DESKS.length];
-    html += avatarHtml(m, 'here', '', P(d.u, d.v), i*90);
+    const key = `${m.id}:here`;
+    currentStageSet.add(key);
+    const d = slotPos(DESKS, i, { uMin: 8, uMax: 92, vMin: 0.06, vMax: 0.48 });
+    html += avatarHtml(m, 'here', '', P(d.u, d.v), i*90, i, seenStageAvatars.has(key));
   });
   // INBOUND: 入口ゲート付近
   comings.forEach((m,i)=>{
-    const p = GATE_SLOTS[i % GATE_SLOTS.length];
+    const key = `${m.id}:coming`;
+    currentStageSet.add(key);
+    const p = slotPos(GATE_SLOTS, i, { uMin: 8, uMax: 42, vMin: 0.65, vMax: 0.96 });
     const e = state.statuses[m.id];
-    const tag = `<span class="eta">${e.eta ? 'ETA '+e.eta : 'ETA --:--'}</span>`;
-    html += avatarHtml(m, 'coming', tag, P(p.u, p.v), i*90+60);
+    const tag = `<span class="eta">${e.eta ? 'ETA '+esc(e.eta) : 'ETA --:--'}</span>`;
+    html += avatarHtml(m, 'coming', tag, P(p.u, p.v), i*90+60, i, seenStageAvatars.has(key));
   });
   // MAYBE: 待機エリアにゴースト表示
   maybes.forEach((m,i)=>{
-    const p = WAIT_SLOTS[i % WAIT_SLOTS.length];
-    html += avatarHtml(m, 'maybe', '', P(p.u, p.v), i*90+120);
+    const key = `${m.id}:maybe`;
+    currentStageSet.add(key);
+    const p = slotPos(WAIT_SLOTS, i, { uMin: 58, uMax: 92, vMin: 0.65, vMax: 0.96 });
+    html += avatarHtml(m, 'maybe', '', P(p.u, p.v), i*90+120, i, seenStageAvatars.has(key));
   });
+  seenStageAvatars.clear();
+  for (const k of currentStageSet) seenStageAvatars.add(k);
+
   if (!heres.length && !comings.length && !maybes.length) {
     html += `<div class="nosig">
       <canvas class="holoav big" data-holo="empty" data-seed="7" width="128" height="118"></canvas>
@@ -1076,8 +1476,8 @@ function renderPods() {
   if (!offs.length) { area.innerHTML=''; return; }
   const pods = offs.map((m,i)=>{
     const s = st(m.id);
-    return `<div class="pod p-${s}" style="animation-delay:${i*50}ms" onclick="showInfo('${m.id}')">
-      <div class="pf">${m.emoji}</div><div class="pn">${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}</div>
+    return `<div class="pod p-${s}" style="animation-delay:${i*50}ms" onclick="showInfo('${esc(m.id)}')">
+      <div class="pf">${esc(m.emoji)}</div><div class="pn">${esc(m.name)}${m.id===meId?'<span class="me-tag">YOU</span>':''}</div>
       <div class="pt">${STATUS_META[s].en}</div></div>`;
   }).join('');
   area.innerHTML = `
@@ -1106,37 +1506,79 @@ function renderNudge() {
   } else el.innerHTML = '';
 }
 
-/* ================= ドック ================= */
+/* ================= ドック(IME・フォーカス保護) ================= */
+function promptSelectId() {
+  browseOnly = false;
+  sessionStorage.removeItem('labbrowse');
+  openOnboard();
+}
+function enterBrowseOnly() {
+  browseOnly = true;
+  sessionStorage.setItem('labbrowse', '1');
+  closeOverlay();
+  renderDock();
+}
+
 function renderDock() {
   const dock = $('#dock');
-  if (!meId) {
-    dock.innerHTML = `<button class="dbtn" style="width:100%;flex-direction:row;gap:8px;padding:13px"
-      onclick="openOnboard()">${svg('i-user')}<span style="font-weight:700;font-size:14px">まず自分を選ぶ // SELECT ID</span></button>`;
-    openOnboard();
+  const me = meId ? state.members.find(m=>m.id===meId) : null;
+
+  // 初回同期前でメンバー一覧が未取得の間はクラッシュせず待機ボタンを表示
+  if (!meId || !me) {
+    if (lastDockKey !== 'anon') {
+      lastDockKey = 'anon';
+      dock.innerHTML = `<button class="dbtn" style="width:100%;flex-direction:row;gap:8px;padding:13px"
+        onclick="promptSelectId()">${svg('i-user')}<span style="font-weight:700;font-size:14px">まず自分を選ぶ // SELECT ID</span></button>`;
+    }
+    if (!meId && !browseOnly && (hasLoadedOnce || state.members.length > 0)) {
+      openOnboard();
+    }
     return;
   }
-  const me = state.members.find(m=>m.id===meId);
+
   const s = st(meId);
   const entry = myEntry();
-  const noteVal = noteDraft !== null ? noteDraft : (entry?.note || '');
-  dock.innerHTML = `
-    <div class="dock-top">
-      <button class="whoami" onclick="openOnboard()">${me.emoji} ${esc(me.name)} <span class="sw">SWITCH</span></button>
-      <button class="mini avbtn" onclick="openAvatarPicker()" aria-label="アバターを選択">◮ アバター</button>
-      ${s==='here' ? `<button class="mini leave" onclick="setStatus('left')">${svg('i-leave')} 帰った</button>` : ''}
-      ${s!=='undecided' ? `<button class="mini" onclick="setStatus('undecided')">${svg('i-undo')} 未定に戻す</button>` : ''}
-    </div>
-    <div class="dock-grid">
-      <button class="dbtn here ${s==='here'?'on':''}" onclick="setStatus('here')">${svg('i-lab')}<span class="lb">いまいる</span></button>
-      <button class="dbtn coming ${s==='coming'?'on':''}" onclick="openEta()">${svg('i-clock')}<span class="lb">後で行く</span></button>
-      <button class="dbtn maybe ${s==='maybe'?'on':''}" onclick="setStatus('maybe')">${svg('i-maybe')}<span class="lb">行くかも</span></button>
-      <button class="dbtn absent ${s==='absent'?'on':''}" onclick="setStatus('absent')">${svg('i-home')}<span class="lb">行かない</span></button>
-    </div>
-    <div class="noterow">
-      <input id="noteInput" maxlength="60" placeholder="一言メモ(例: 21時までいる)"
-             value="${esc(noteVal)}" oninput="noteDraft=this.value">
-      <button onclick="saveNote()">SAVE</button>
-    </div>`;
+  const dockKey = [me.id, me.emoji, me.name, s].join('\u0000');
+
+  if (!$('#dockControls') || !$('#noteInput')) {
+    dock.innerHTML = `
+      <div id="dockControls"></div>
+      <div class="noterow">
+        <input id="noteInput" maxlength="60" placeholder="一言メモ(例: 21時までいる)">
+        <button id="noteSaveBtn" type="button" onclick="saveNote()">SAVE</button>
+      </div>`;
+    const noteEl = $('#noteInput');
+    noteEl.addEventListener('compositionstart', () => { isNoteComposing = true; });
+    noteEl.addEventListener('compositionend', (ev) => { isNoteComposing = false; noteDraft = ev.target.value; });
+    noteEl.addEventListener('input', (ev) => { noteDraft = ev.target.value; });
+    noteEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !isNoteComposing) { ev.preventDefault(); saveNote(); }
+    });
+    lastDockKey = '';
+  }
+
+  if (dockKey !== lastDockKey) {
+    lastDockKey = dockKey;
+    $('#dockControls').innerHTML = `
+      <div class="dock-top">
+        <button class="whoami" onclick="openOnboard()">${esc(me.emoji)} ${esc(me.name)} <span class="sw">SWITCH</span></button>
+        <button class="mini avbtn" onclick="openAvatarPicker()" aria-label="アバターを選択">◮ アバター</button>
+        ${s==='here' ? `<button class="mini leave" onclick="setStatus('left')">${svg('i-leave')} 帰った</button>` : ''}
+        ${s!=='undecided' ? `<button class="mini" onclick="setStatus('undecided')">${svg('i-undo')} 未定に戻す</button>` : ''}
+      </div>
+      <div class="dock-grid">
+        <button class="dbtn here ${s==='here'?'on':''}" onclick="setStatus('here')">${svg('i-lab')}<span class="lb">いまいる</span></button>
+        <button class="dbtn coming ${s==='coming'?'on':''}" onclick="openEta()">${svg('i-clock')}<span class="lb">後で行く</span></button>
+        <button class="dbtn maybe ${s==='maybe'?'on':''}" onclick="setStatus('maybe')">${svg('i-maybe')}<span class="lb">行くかも</span></button>
+        <button class="dbtn absent ${s==='absent'?'on':''}" onclick="setStatus('absent')">${svg('i-home')}<span class="lb">行かない</span></button>
+      </div>`;
+  }
+
+  const noteEl = $('#noteInput');
+  if (noteEl && !isNoteComposing && document.activeElement !== noteEl) {
+    const desired = noteDraft !== null ? noteDraft : (entry?.note || '');
+    if (noteEl.value !== desired) noteEl.value = desired;
+  }
 }
 
 async function saveNote() {
@@ -1155,7 +1597,7 @@ function renderBoard() {
   for (const g of groups) {
     let members = state.members.filter(m => st(m.id) === g.key);
     if (g.key === 'coming') {
-      members.sort((a,b)=>(state.statuses[a.id].eta||'99').localeCompare(state.statuses[b.id].eta||'99'));
+      members.sort((a,b)=>(state.statuses[a.id].eta||'99:99').localeCompare(state.statuses[b.id].eta||'99:99'));
     }
     const meta = STATUS_META[g.key];
     const head = `<div class="ghead ${g.cls}" style="animation-delay:${ri*45}ms">
@@ -1170,11 +1612,11 @@ function renderBoard() {
       const e = state.statuses[m.id];
       let metaTxt = '';
       if (g.key==='here')   metaTxt = `${fmtTime(e.updatedAt)} 〜`;
-      if (g.key==='coming') metaTxt = e.eta ? `ETA ${e.eta}` : `ETA --:--`;
+      if (g.key==='coming') metaTxt = e.eta ? `ETA ${esc(e.eta)}` : `ETA --:--`;
       if (g.key==='left')   metaTxt = `OUT ${fmtTime(e.updatedAt)}`;
       if (e?.note) metaTxt += (metaTxt?' ':'') + `<span class="jp">「${esc(e.note)}」</span>`;
       html += `<div class="row s-${g.key}" style="animation-delay:${ri++*45}ms">
-        <div class="rowholo"><div class="face">${m.emoji}</div></div>
+        <div class="rowholo"><div class="face">${esc(m.emoji)}</div></div>
         <div><span class="nm">${esc(m.name)}</span>${m.id===meId?'<span class="me-tag">YOU</span>':''}
           ${metaTxt?`<div class="meta">${metaTxt}</div>`:''}</div>
         <span class="badge ${meta.c}">${meta.en}</span>
@@ -1185,10 +1627,19 @@ function renderBoard() {
 }
 
 /* ---------- ETAシート ---------- */
+function currentJstHour() {
+  const hr = Number(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    hour12: false
+  }).format(new Date()));
+  return Number.isFinite(hr) ? hr % 24 : 9;
+}
+
 function openEta() {
-  const now = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));
+  const jstHour = currentJstHour();
   const chips = [];
-  for (let h = Math.max(9, now.getHours()+1); h <= 21 && chips.length < 8; h++) {
+  for (let h = Math.max(9, jstHour + 1); h <= 21 && chips.length < 8; h++) {
     chips.push(`${String(h).padStart(2,'0')}:00`);
   }
   $('#overlay').innerHTML = `
@@ -1212,26 +1663,33 @@ function openEta() {
 function openOnboard() {
   if (document.querySelector('.modalbg')) return;
   const picks = state.members.map((m,i) =>
-    `<button class="mpick" style="animation-delay:${i*50}ms" onclick="chooseMe('${m.id}')">${m.emoji} ${esc(m.name)}</button>`).join('');
+    `<button class="mpick" style="animation-delay:${i*50}ms" onclick="chooseMe('${esc(m.id)}')">${esc(m.emoji)} ${esc(m.name)}</button>`).join('');
   $('#overlay').innerHTML = `
-    <div class="modalbg">
+    <div class="modalbg" onclick="if(event.target===this){${meId?'closeOverlay()':'enterBrowseOnly()'}}">
       <div class="modal">
-        <img class="mascot" src="/assets/logo.png" alt="">
+        <img class="mascot" src="./assets/logo-192.png" alt="">
         <h2>あなたは誰?</h2>
         <span class="en-tag">◢ IDENTIFY YOURSELF</span>
         <p class="lead">名前を選ぶとこの端末に記憶されます。ログイン不要。</p>
         <div class="mgrid">${picks}</div>
         <div class="addrow">
           <input class="nm-in" id="nbName" maxlength="20" placeholder="名前を追加">
-          <input class="em-in" id="nbEmoji" maxlength="4" placeholder="😀">
+          <input class="em-in" id="nbEmoji" maxlength="16" placeholder="😀">
           <button onclick="addAndChoose()">ADD</button>
         </div>
-        ${meId ? `<button class="closex" onclick="closeOverlay()">CLOSE</button>` : ''}
+        ${meId
+          ? `<button class="closex" onclick="closeOverlay()">CLOSE</button>`
+          : `<button class="closex" onclick="enterBrowseOnly()">見るだけ // VIEW ONLY</button>`}
       </div>
     </div>`;
 }
 function chooseMe(id){
-  meId = id; localStorage.setItem('labme', id); closeOverlay(); render();
+  browseOnly = false;
+  sessionStorage.removeItem('labbrowse');
+  meId = id;
+  localStorage.setItem('labme', id);
+  closeOverlay();
+  render();
   const m = state.members.find(x=>x.id===id);
   if (m) toast(`${m.emoji} ${m.name} // ID REGISTERED`);
 }
@@ -1240,7 +1698,8 @@ async function addAndChoose() {
   if (!name) return;
   try {
     const m = await api('/api/members', { method:'POST', body: JSON.stringify({ name, emoji: $('#nbEmoji').value.trim() || randomEmoji() }) });
-    await refresh(); chooseMe(m.id);
+    await refresh(true);
+    chooseMe(m.id);
   } catch(e){ toast(e.message); }
 }
 function randomEmoji(){ const e=['🦉','🐧','🦊','🐸','🐼','🐨','🦁','🐙','🦄','🐢','🐰','🦆']; return e[Math.floor(Math.random()*e.length)]; }
@@ -1250,36 +1709,75 @@ let editingId = null;
 let addEm = EMOJIS[0];
 let editEm = null;
 
-function emojiGrid(current, cb) {
-  return EMOJIS.map(e =>
-    `<button class="${e===current?'sel':''}" onclick="${cb}('${e}')" aria-label="${e}">${e}</button>`).join('');
+function setAdminKey(v) {
+  adminKey = v;
+  try {
+    if (v) sessionStorage.setItem('labadmin', v);
+    else sessionStorage.removeItem('labadmin');
+  } catch {}
 }
 
-function openSettings() {
-  addEm = randomEmoji();
+function emojiGrid(current, cb) {
+  return EMOJIS.map(e =>
+    `<button class="${e===current?'sel':''}" onclick="${cb}('${esc(e)}')" aria-label="${esc(e)}">${esc(e)}</button>`).join('');
+}
+
+function openSettings(preserveScroll = false) {
+  const prevScroll = preserveScroll ? ($('#overlay .modal')?.scrollTop ?? 0) : 0;
+  if (!preserveScroll) addEm = randomEmoji();
+  const animCls = preserveScroll ? ' noanim' : '';
+
   const rows = state.members.map(m => {
     if (editingId === m.id) {
       return `
       <div class="editbox">
         <div class="cfgrow">
           <input id="edName" maxlength="20" value="${esc(m.name)}">
-          <button class="btn2 cy" onclick="saveEdit('${m.id}')">保存</button>
+          <button class="btn2 cy" onclick="saveEdit('${esc(m.id)}')">保存</button>
           <button class="btn2" onclick="cancelEdit()">取消</button>
         </div>
         <div class="emgrid" id="edEmGrid">${emojiGrid(editEm, 'setEditEm')}</div>
       </div>`;
     }
     return `
-    <div class="mrow">${m.emoji} <b>${esc(m.name)}</b>${m.id===meId?'<span class="me-tag">YOU</span>':''}
-      <button class="edit" onclick="startEdit('${m.id}')">✎ 編集</button>
-      <button class="del" onclick="delMember('${m.id}','${esc(m.name)}')">削除</button></div>`;
+    <div class="mrow">${esc(m.emoji)} <b>${esc(m.name)}</b>${m.id===meId?'<span class="me-tag">YOU</span>':''}
+      <button class="edit" onclick="startEdit('${esc(m.id)}')">✎ 編集</button>
+      <button class="del" onclick="delMember('${esc(m.id)}')">削除</button></div>`;
   }).join('');
 
+  const adminSection = state.adminRequired ? `
+    <div class="sec">
+      <div class="sh">ADMIN ACCESS<span class="ln"></span></div>
+      <div class="cfgrow">
+        <input id="cfgAdminKey" type="password" autocomplete="off" placeholder="管理キーを入力(設定・削除・復元用)"
+               value="${esc(adminKey)}" oninput="setAdminKey(this.value)">
+      </div>
+    </div>` : '';
+
+  const serverLinkSection = (staticMode || customApiBase) ? `
+    <div class="sec">
+      <div class="sh">SERVER LINK<span class="ln"></span></div>
+      <div class="cfgrow">
+        <input id="cfgApiBase" maxlength="200" placeholder="外部API URL (例: https://lab.example.com)"
+               value="${esc(customApiBase)}">
+        <button class="btn2 cy" onclick="saveApiBase()">接続</button>
+        ${customApiBase ? '<button class="btn2" onclick="clearApiBase()">解除</button>' : ''}
+      </div>
+      <div class="hint" style="margin-top:6px;text-align:left">
+        ${staticMode
+          ? '現在: ローカルモード(GitHub Pages等・このブラウザ内に保存)。全員でリアルタイム共有する場合は外部サーバーURLを設定してください。'
+          : '現在: 外部サーバー接続中 (' + esc(customApiBase) + ')'}
+      </div>
+    </div>` : '';
+
   $('#overlay').innerHTML = `
-    <div class="modalbg" onclick="if(event.target===this)closeOverlay()">
-      <div class="modal">
+    <div class="modalbg${animCls}" onclick="if(event.target===this)closeOverlay()">
+      <div class="modal${animCls}">
         <h2>設定</h2>
         <span class="en-tag">◢ SYSTEM CONFIG</span>
+
+        ${serverLinkSection}
+        ${adminSection}
 
         <div class="sec">
           <div class="sh">LAB CONFIG<span class="ln"></span></div>
@@ -1296,7 +1794,7 @@ function openSettings() {
           ${rows || '<div class="empty">メンバーがいません</div>'}
           <div class="addrow">
             <input class="nm-in" id="stName" maxlength="20" placeholder="新しいメンバーの名前">
-            <button class="btn2" id="addEmBtn" onclick="toggleAddEm()" title="アイコンを選ぶ">${addEm} ▾</button>
+            <button class="btn2" id="addEmBtn" onclick="toggleAddEm()" title="アイコンを選ぶ">${esc(addEm)} ▾</button>
             <button onclick="addMember()">ADD</button>
           </div>
           <div class="emgrid" id="addEmGrid" style="display:none">${emojiGrid(addEm, 'setAddEm')}</div>
@@ -1318,21 +1816,26 @@ function openSettings() {
         <button class="closex" onclick="closeOverlay()">CLOSE</button>
       </div>
     </div>`;
-}
-function openSettingsRe(){ closeOverlay(); openSettings(); }
 
-function setAddEm(e){ addEm = e; $('#addEmBtn').innerHTML = e + ' ▾'; $('#addEmGrid').innerHTML = emojiGrid(e,'setAddEm'); }
+  if (preserveScroll) {
+    const modalEl = $('#overlay .modal');
+    if (modalEl) modalEl.scrollTop = prevScroll;
+  }
+}
+function openSettingsRe(){ openSettings(true); }
+
+function setAddEm(e){ addEm = e; $('#addEmBtn').textContent = e + ' ▾'; $('#addEmGrid').innerHTML = emojiGrid(e,'setAddEm'); }
 function toggleAddEm(){ const g=$('#addEmGrid'); g.style.display = g.style.display==='none' ? '' : 'none'; }
 function setEditEm(e){ editEm = e; $('#edEmGrid').innerHTML = emojiGrid(e,'setEditEm'); }
-function startEdit(id){ const m=state.members.find(x=>x.id===id); editingId=id; editEm=m.emoji; openSettingsRe(); }
+function startEdit(id){ const m=state.members.find(x=>x.id===id); if (!m) return; editingId=id; editEm=m.emoji; openSettingsRe(); }
 function cancelEdit(){ editingId=null; openSettingsRe(); }
 
 async function saveEdit(id) {
   const name = $('#edName').value.trim();
   try {
-    await api('/api/members/'+id, { method:'PATCH', body: JSON.stringify({ name, emoji: editEm }) });
+    await api('/api/members/'+encodeURIComponent(id), { method:'PATCH', body: JSON.stringify({ name, emoji: editEm }) });
     editingId = null;
-    await refresh(); openSettingsRe(); toast('メンバー情報を更新しました');
+    await refresh(true); openSettingsRe(); toast('メンバー情報を更新しました');
   } catch(e){ toast(e.message); }
 }
 async function addMember() {
@@ -1340,34 +1843,73 @@ async function addMember() {
   if (!name) { toast('名前を入力してください'); return; }
   try {
     await api('/api/members', { method:'POST', body: JSON.stringify({ name, emoji: addEm }) });
-    await refresh(); openSettingsRe(); toast('メンバーを追加しました');
+    addEm = randomEmoji();
+    await refresh(true); openSettingsRe(); toast('メンバーを追加しました');
   } catch(e){ toast(e.message); }
 }
-async function delMember(id, name) {
+async function delMember(id) {
+  const m = state.members.find(x=>x.id===id);
+  const name = m ? m.name : id;
   if (!confirm(`${name} を削除しますか?\n(本人の今日の状態も消えます)`)) return;
   try {
-    await api('/api/members/'+id, { method:'DELETE' });
-    await refresh(); openSettingsRe(); toast('削除しました');
+    await api('/api/members/'+encodeURIComponent(id), { method:'DELETE' });
+    await refresh(true); openSettingsRe(); toast('削除しました');
   } catch(e){ toast(e.message); }
 }
 
 async function saveConfig() {
   try {
     await api('/api/config', { method:'POST', body: JSON.stringify({ labName: $('#cfgName').value }) });
-    await refresh(); toast('ラボ名を保存しました');
+    await refresh(true); toast('ラボ名を保存しました');
   } catch(e){ toast(e.message); }
 }
+async function saveApiBase() {
+  const raw = $('#cfgApiBase')?.value || '';
+  const cleaned = sanitizeApiBase(raw);
+  if (raw.trim() && !cleaned) {
+    toast('有効な http:// または https:// のURLを入力してください');
+    return;
+  }
+  customApiBase = cleaned;
+  staticMode = !customApiBase && (location.hostname.endsWith('.github.io') || location.protocol === 'file:');
+  serverConfirmed = false;
+  try {
+    if (customApiBase) localStorage.setItem('labapi', customApiBase);
+    else localStorage.removeItem('labapi');
+  } catch {}
+  updateLiveBadge();
+  await refresh(true);
+  openSettingsRe();
+  toast(customApiBase ? '外部サーバーに接続しました' : 'ローカルモードに切替えました');
+}
+async function clearApiBase() {
+  const el = $('#cfgApiBase');
+  if (el) el.value = '';
+  await saveApiBase();
+}
 function copyUrl() {
-  const url = location.origin + location.pathname;
+  const base = location.origin + location.pathname;
+  const url = customApiBase ? `${base}?api=${encodeURIComponent(customApiBase)}` : base;
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
     .then(()=>toast('URLをコピーしました // SHARE'))
     .catch(()=>prompt('このURLを共有してください', url));
 }
-function exportData() {
-  const a = document.createElement('a');
-  a.href = '/api/export'; a.download = '';
-  document.body.appendChild(a); a.click(); a.remove();
-  toast('バックアップをダウンロードしました');
+async function exportData() {
+  try {
+    const payload = await api('/api/export');
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = `labiru-backup-${clientTodayJST()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+    toast('バックアップをダウンロードしました');
+  } catch (e) {
+    toast('エクスポートに失敗: ' + e.message);
+  }
 }
 function importData(input) {
   const f = input.files && input.files[0];
@@ -1379,7 +1921,7 @@ function importData(input) {
       if (!confirm('名簿とラボ名をバックアップの内容で置き換えます。よろしいですか?')) return;
       const res = await api('/api/import', { method:'POST', body: JSON.stringify(data) });
       editingId = null;
-      await refresh(); openSettingsRe(); toast(`${res.count}名の名簿を復元しました`);
+      await refresh(true); openSettingsRe(); toast(`${res.count}名の名簿を復元しました`);
     } catch(e){ toast('復元に失敗: ' + e.message); }
   };
   r.readAsText(f);
@@ -1389,16 +1931,23 @@ async function clearDay() {
   if (!confirm('今日の全員の状態をリセットしますか?')) return;
   try {
     await api('/api/day/clear', { method:'POST', body:'{}' });
-    await refresh(); toast('今日の状態をリセットしました');
+    await refresh(true); toast('今日の状態をリセットしました');
   } catch(e){ toast(e.message); }
 }
-function closeOverlay(){ $('#overlay').innerHTML=''; }
-$('#gearBtn').addEventListener('click', openSettings);
+function closeOverlay(){ editingId = null; $('#overlay').innerHTML=''; }
+$('#gearBtn').addEventListener('click', () => openSettings(false));
 
 refresh();
-setInterval(refresh, 8000);
+setInterval(() => {
+  // ローカルモード時は無駄な通信を行わず日付更新(JST 0時リセット)のみ監視
+  if (staticMode) {
+    if (state.today !== clientTodayJST()) refresh(true);
+    return;
+  }
+  refresh();
+}, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 </script>
-<script type="module" src="/holo.js"></script>
+<script type="module" src="./holo.js"></script>
 </body>
 </html>

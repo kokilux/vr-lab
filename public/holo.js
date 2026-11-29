@@ -176,8 +176,12 @@ function drawVoxel(frame, t, style, seed, cx, cy, modelId, colorId, itemId) {
 
   let ga = 1;
   if (style.ghost) {
-    const fl = Math.sin(t * 2.3 + seed) * Math.sin(t * 5.1);
-    ga = fl > 0.88 ? 0.12 : 0.55;
+    if (reducedMotion.matches) {
+      ga = 0.55;
+    } else {
+      const fl = Math.sin(t * 2.3 + seed) * Math.sin(t * 5.1);
+      ga = fl > 0.88 ? 0.12 : 0.55;
+    }
   }
 
   const vox = [];
@@ -230,10 +234,14 @@ function drawVoxel(frame, t, style, seed, cx, cy, modelId, colorId, itemId) {
 
 /* ---------- エンジン本体 ---------- */
 const instances = new Map();
-let running = false;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const FRAME_MS = 1000 / 30;
+let rafId = 0;
+let lastFrameMs = 0;
+let engineClock = 0;
 
 function makeInstance(canvas) {
-  const kind = canvas.dataset.holo;
+  const kind = canvas.dataset.holo || "here";
   const style = STYLES[kind] || STYLES.here;
   const w = canvas.width, h = canvas.height;
   const frame = createFrame(w, h);
@@ -244,53 +252,98 @@ function makeInstance(canvas) {
     ...(style.pal ? { palette: style.pal } : {}),
     light: style.light, seed: Math.floor(seed * 13) + 3,
   }) : null;
+  if (fx && engineClock > 0 && !reducedMotion.matches) {
+    fx.update(engineClock);
+  }
   return { canvas, ctx: canvas.getContext("2d"), frame, img, fx, style, seed, kind,
            model: canvas.dataset.model || "droid",
            color: canvas.dataset.color || "cyan",
            item:  canvas.dataset.item  || "none",
-           t: seed * 3 };
+           staticRendered: false };
 }
 
-function tick() {
-  if (!running) return;
-  for (const [cv, inst] of instances) {
-    if (!cv.isConnected) { instances.delete(cv); continue; }
-    const dt = 1 / 30;
-    inst.t += dt;
-    const { frame, img, fx, style, ctx } = inst;
-    clearFrame(frame);
-    if (fx) { fx.update(dt); fx.draw(frame, "back"); fx.draw(frame, "front"); }
-    if (inst.kind !== "empty")
-      drawVoxel(frame, inst.t, style, inst.seed,
-                Math.floor(frame.w / 2) + (style.avdx || 0), frame.h - 10,
-                inst.model, inst.color, inst.item);
-    composite(frame, img.data, null);
-    ctx.putImageData(img, 0, 0);
+function renderInstance(inst, dt, tOverride) {
+  const { frame, img, fx, style, ctx } = inst;
+  clearFrame(frame);
+  if (fx) { fx.update(dt); fx.draw(frame, "back"); fx.draw(frame, "front"); }
+  if (inst.kind !== "empty") {
+    const t = tOverride !== undefined ? tOverride : (engineClock + inst.seed * 3);
+    drawVoxel(frame, t, style, inst.seed,
+              Math.floor(frame.w / 2) + (style.avdx || 0), frame.h - 10,
+              inst.model, inst.color, inst.item);
   }
-  if (instances.size === 0) { running = false; return; }
-  setTimeout(() => requestAnimationFrame(tick), 1000 / 30);
+  composite(frame, img.data, null);
+  ctx.putImageData(img, 0, 0);
+}
+
+function stopLoop() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+}
+
+function tick(nowMs) {
+  rafId = 0;
+  if (document.hidden || reducedMotion.matches) return;
+  if (!lastFrameMs || nowMs - lastFrameMs >= FRAME_MS * 0.9) {
+    lastFrameMs = nowMs;
+    const dt = 1 / 30;
+    engineClock += dt;
+    for (const [cv, inst] of instances) {
+      if (!cv.isConnected) { instances.delete(cv); continue; }
+      renderInstance(inst, dt);
+    }
+  }
+  if (instances.size === 0) return;
+  rafId = requestAnimationFrame(tick);
 }
 
 const HOLO = {
   sync() {
     document.querySelectorAll("canvas.holoav").forEach((cv) => {
+      const nextKind  = cv.dataset.holo  || "here";
+      const nextModel = cv.dataset.model || "droid";
+      const nextColor = cv.dataset.color || "cyan";
+      const nextItem  = cv.dataset.item  || "none";
       const inst = instances.get(cv);
-      // data属性が変わっていたら作り直す(ピッカーのライブ更新)
-      if (inst && (inst.model !== (cv.dataset.model || "droid") ||
-                   inst.color !== (cv.dataset.color || "cyan") ||
-                   inst.item !== (cv.dataset.item || "none"))) instances.delete(cv);
+      if (inst && inst.kind !== nextKind) {
+        instances.delete(cv);
+      } else if (inst && (inst.model !== nextModel || inst.color !== nextColor || inst.item !== nextItem)) {
+        inst.model = nextModel;
+        inst.color = nextColor;
+        inst.item  = nextItem;
+        inst.staticRendered = false;
+      }
       if (!instances.has(cv)) instances.set(cv, makeInstance(cv));
     });
     for (const cv of instances.keys()) if (!cv.isConnected) instances.delete(cv);
-    if (!running && instances.size > 0 && !document.hidden) {
-      running = true;
-      requestAnimationFrame(tick);
+
+    if (reducedMotion.matches) {
+      stopLoop();
+      for (const inst of instances.values()) {
+        if (!inst.staticRendered) {
+          const fxDt = inst.fx && !inst.fxPrimed ? 0.5 : 0;
+          inst.fxPrimed = true;
+          renderInstance(inst, fxDt, 0.5 + inst.seed * 0.4);
+          inst.staticRendered = true;
+        }
+      }
+      return;
+    }
+
+    if (!rafId && instances.size > 0 && !document.hidden) {
+      lastFrameMs = 0;
+      rafId = requestAnimationFrame(tick);
     }
   },
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) running = false;
+  if (document.hidden) stopLoop();
   else HOLO.sync();
 });
+if (reducedMotion.addEventListener) {
+  reducedMotion.addEventListener("change", () => HOLO.sync());
+}
 window.HOLO = HOLO;
 HOLO.sync();
