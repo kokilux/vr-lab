@@ -444,4 +444,20 @@ GRANT EXECUTE ON FUNCTION
   public.lab_import_backup(jsonb, jsonb)
 TO anon, authenticated;
 
+-- Daily hard reset at 15:00 UTC = 00:00 JST. This clears every member's status
+-- independent of whether any browser is open; the next state is UNKNOWN for all.
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+DO $$
+DECLARE j record;
+BEGIN
+  FOR j IN SELECT jobid FROM cron.job WHERE jobname = 'lab-jst-midnight-unknown-reset' LOOP
+    PERFORM cron.unschedule(j.jobid);
+  END LOOP;
+END $$;
+SELECT cron.schedule(
+  'lab-jst-midnight-unknown-reset',
+  '0 15 * * *',
+  'SELECT public.lab_clear_day();'
+);
+
 NOTIFY pgrst, 'reload schema';
