@@ -49,7 +49,7 @@ npm test           # 自動テスト実行(API・JST日次リセット・PWA整�
 
 - **リアルタイム同期の仕組み**:
   - PostgREST RPC (`lab_get_state`, `lab_set_status`, `lab_add_member` 等) + **Supabase Realtime WebSocket** (`postgres_changes` + `broadcast`) で、誰かがステータスを変更した瞬間に全員の画面へ即時反映されます。
-  - DB側(`supabase/schema.sql`)でも Row Level Security (RLS) と入力バリデーション、および **JST 0:00 の自動履歴パージ(過去日の在室データを残さない設計)** が有効化されています。
+  - DB側(`supabase/schema.sql`)でも Row Level Security (RLS) と入力バリデーションを有効化し、Supabase Cron が毎日 **JST 0:00（UTC 15:00）** に全員のステータスを消去します。端末が開いていなくても日付が変わると全員が UNKNOWN（未定）になり、履歴も残りません。
 - **モード切替**: 設定(⚙) → **CLOUD SYNC** から「Supabase リアルタイム共有」と「この端末のみ(LOCAL)」をワンタップで切り替え可能です。
 
 ### 2. Node.js ホスティングで公開する(Render / Railway / Fly.io 等)

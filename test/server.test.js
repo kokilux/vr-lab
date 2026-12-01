@@ -422,6 +422,8 @@ test('GitHub Pages compatibility, PWA manifest icon dimensions, Service Worker p
   assert.ok(fs.existsSync(path.join(repoRoot, 'supabase', 'schema.sql')), 'supabase/schema.sql must exist');
   assert.ok(html.includes('connectSupabaseRealtime'), 'index.html must include Supabase Realtime WebSocket sync');
   assert.ok(html.includes('supabaseRpc'), 'index.html must include Supabase PostgREST RPC client');
+  const schema = fs.readFileSync(path.join(repoRoot, 'supabase', 'schema.sql'), 'utf8');
+  assert.match(schema, /cron\.schedule\([\s\S]*?'0 15 \* \* \*'[\s\S]*?public\.lab_clear_day\(\)/, 'Supabase Cron must clear all statuses at 00:00 JST');
   assert.equal(
     /service_role|sb_secret_/i.test(html),
     false,
